@@ -332,11 +332,13 @@
   function buildBook() {
     FLOWMODE = false;
     var stage = $('#ntm-stage'), screens = mobileScreens(), N = screens.length, H = stageHeight(), W = stage.clientWidth || window.innerWidth;
-    stage.innerHTML = '<div class="ntm-bookwrap"><div class="ntm-book ntm-book-m" role="region" aria-roledescription="كتاب" aria-label="مجلة ناتشو"></div></div>';
+    // RTL paper book: the library turns pages like a left-to-right book, so the whole book is mirrored (.ntm-book-rtl)
+    // and every page's content is mirrored back. Pages stay in reading order; the page lifts from the left edge and
+    // turns to the right, following the finger.
+    stage.innerHTML = '<div class="ntm-bookwrap ntm-bookwrap-rtl"><div class="ntm-book ntm-book-m ntm-book-rtl" role="region" aria-roledescription="كتاب" aria-label="مجلة ناتشو"></div></div>';
     var book = $('.ntm-book', stage), flip = null, cur = 0;
     book.style.width = W + 'px'; book.style.height = H + 'px';
-    // RTL book: the library reads left-to-right, so pages go in reversed and it opens on the last index (= our cover).
-    for (var i = N - 1; i >= 0; i--) {
+    for (var i = 0; i < N; i++) {
       var x = screens[i], html = x.kind === 'cover' ? coverHTML(false) : x.kind === 'picks' ? picksHTML(false) : x.kind === 'back' ? backHTML(false) : screenHTML(x);
       var wrap = el('div', 'ntm-flippage', '<section class="ntm-screen ntm-bookpg" aria-label="' + esc(x.label) + '">' + html + '</section>');
       wrap.setAttribute('data-density', i === 0 || i === N - 1 ? 'hard' : 'soft'); wrap.setAttribute('data-i', i); book.appendChild(wrap);
@@ -345,30 +347,54 @@
       $$('.ntm-flippage', book).forEach(function (n) { var vis = +n.getAttribute('data-i') === cur; n.setAttribute('aria-hidden', vis ? 'false' : 'true'); n.toggleAttribute('inert', !vis); });
       seen(screens[cur].pg, cur + 1, via, screens[cur].label);
     }
-    function go(i, via) { i = Math.max(0, Math.min(N - 1, i)); if (flip) { flip.turnToPage(N - 1 - i); } cur = i; sync(via || 'nav'); }
+    function go(i, via) { i = Math.max(0, Math.min(N - 1, i)); if (flip) { flip.turnToPage(i); } cur = i; sync(via || 'nav'); }
     var api = { kind: 'book', count: N, go: go, cur: function () { return cur; },
-      next: function () { if (flip && cur < N - 1) flip.flipPrev('bottom'); }, prev: function () { if (flip && cur > 0) flip.flipNext('bottom'); },
+      next: function () { if (flip && cur < N - 1) flip.flipNext('bottom'); }, prev: function () { if (flip && cur > 0) flip.flipPrev('bottom'); },
       half: function (x) { return x < W / 2 ? 'next' : 'prev'; }, _f: function () { return flip; },
       pageOf: function (n) { for (var k = 0; k < N; k++) if (screens[k].pg.n === n || (screens[k].sec && screens[k].sec.nums.indexOf(n) > -1)) return k; return 0; },
       offerScreen: function (id) { for (var k = 0; k < N; k++) if ((screens[k].hero && screens[k].hero.id === id) || (screens[k].items || []).some(function (o) { return o.id === id; })) return k; return -1; },
       destroy: function () { try { flip && flip.destroy(); } catch (e) {} } };
     loadFlipLib().then(function () {
       if (!window.St || !window.St.PageFlip) throw new Error('no lib');
-      flip = new St.PageFlip(book, { width: W, height: H, size: 'fixed', usePortrait: true, showCover: true, startPage: N - 1, drawShadow: true, maxShadowOpacity: .45,
-        flippingTime: RM ? 1 : 650, mobileScrollSupport: true, clickEventForward: true, disableFlipByClick: false, useMouseEvents: false, showPageCorners: false });
+      flip = new St.PageFlip(book, { width: W, height: H, size: 'fixed', usePortrait: true, showCover: true, startPage: 0, drawShadow: true, maxShadowOpacity: .3,
+        flippingTime: RM ? 1 : 700, mobileScrollSupport: true, clickEventForward: true, disableFlipByClick: false, useMouseEvents: false, showPageCorners: false });
       flip.loadFromHTML($$('.ntm-flippage', book));
-      flip.on('flip', function (e) { cur = N - 1 - e.data; sync('flip'); });
+      flip.on('flip', function (e) { cur = e.data; sync('flip'); });
       book.classList.add('ntm-ready'); sync('open');
-      // our own swipe: finger left→right turns forward (RTL book), right→left turns back; taps stay taps (links work)
-      var t0 = null;
-      book.addEventListener('touchstart', function (e) { var t = e.changedTouches[0]; t0 = [t.clientX, t.clientY, Date.now()]; }, { passive: true });
-      book.addEventListener('touchend', function (e) {
-        if (!t0) return; var t = e.changedTouches[0], dx = t.clientX - t0[0], dy = t.clientY - t0[1]; t0 = null;
-        if (Math.abs(dx) < 40 || Math.abs(dy) > Math.abs(dx) * .8) return;
-        root_tap_block = Date.now(); if (dx > 0) next(); else prev();
-      }, { passive: true });
+      dragTurn(book, W, flip, function () { return cur; }, N);
     }).catch(function () { render('scroll'); });
     return api;
+  }
+  // The finger drags the page. Screen x is mirrored into the library's coordinates; the drag starts from the edge the
+  // finger is moving away from, so the fold follows the finger. Vertical moves and taps (product links) are left alone.
+  function dragTurn(book, W, flip, curFn, N) {
+    var t0 = null, dragging = false, dir = 0, x0 = 0, last = null;
+    function lib(dx, y) { return { x: x0 - dx, y: y }; }
+    book.addEventListener('touchstart', function (e) {
+      if (e.touches.length !== 1 || (flip.getState && flip.getState() !== 'read')) { t0 = null; return; }
+      var r = book.getBoundingClientRect(), t = e.touches[0]; t0 = { x: t.clientX, y: t.clientY, top: r.top, at: Date.now() }; dragging = false; last = null;
+    }, { passive: true });
+    book.addEventListener('touchmove', function (e) {
+      if (!t0) return; var t = e.touches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y;
+      if (!dragging) {
+        if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.2) { if (Math.abs(dy) > 14) t0 = null; return; }
+        dir = dx > 0 ? 1 : -1;                                             // +1 forward (finger to the right)
+        if ((dir > 0 && curFn() >= N - 1) || (dir < 0 && curFn() <= 0)) { t0 = null; return; }
+        x0 = dir > 0 ? W - 2 : 2; dragging = true; root_tap_block = Date.now();
+        flip.startUserTouch({ x: x0, y: t0.y - t0.top });
+      }
+      if (e.cancelable) e.preventDefault();
+      last = lib(dx, t.clientY - t0.top); flip.userMove(last, true);
+    }, { passive: false });
+    function end(e) {
+      if (!t0) return; var was = t0; t0 = null; if (!dragging) return; dragging = false; root_tap_block = Date.now();
+      var t = e.changedTouches[0], dx = t.clientX - was.x, quick = Date.now() - was.at < 400 && Math.abs(dx) > 30;
+      if (quick || Math.abs(dx) > W * .25) {   // a flick or a long pull finishes the turn: carry the fold past the spine
+        var k = 0, from = last ? last.x : x0, to = dir > 0 ? -W * .2 : W * 1.2, y = last ? last.y : was.y - was.top;
+        (function step() { k++; flip.userMove({ x: from + (to - from) * k / 4, y: y }, true); if (k < 4) requestAnimationFrame(step); else flip.userStop({ x: to, y: y }); })();
+      } else flip.userStop(last || { x: x0, y: was.y - was.top });
+    }
+    book.addEventListener('touchend', end, { passive: true }); book.addEventListener('touchcancel', end, { passive: true });
   }
 
   /* ================= scroll view (owner 12-08: plain vertical scroll like a printed flyer, no app chrome) ================= */
@@ -529,8 +555,8 @@
       offerScreen: function (id) { for (var k = 0; k < N; k++) if ((model[k].items || []).some(function (o) { return o.id === id; })) return k; return -1; }, destroy: function () { try { flip && flip.destroy(); } catch (e) {} } };
     loadFlipLib().then(function () {
       if (!window.St || !window.St.PageFlip) throw new Error('no lib');
-      flip = new St.PageFlip(book, { width: pw, height: ph, size: 'fixed', showCover: true, usePortrait: false, mobileScrollSupport: false, maxShadowOpacity: .35,
-        startPage: N - 1, clickEventForward: true, disableFlipByClick: true, flippingTime: RM ? 1 : 750, useMouseEvents: true, showPageCorners: !RM });
+      flip = new St.PageFlip(book, { width: pw, height: ph, size: 'fixed', showCover: true, usePortrait: false, mobileScrollSupport: false, maxShadowOpacity: .3,
+        startPage: N - 1, clickEventForward: true, disableFlipByClick: true, flippingTime: RM ? 1 : 700, useMouseEvents: true, showPageCorners: !RM });
       flip.loadFromHTML($$('.ntm-flippage', book));
       flip.on('flip', function (e) { cur = N - 1 - e.data; sync('flip'); });
       bindPages(stage); book.classList.add('ntm-ready'); sync('open');

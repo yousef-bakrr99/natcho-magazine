@@ -970,3 +970,9 @@ html.ntm-bookmode .ntm-stage { display: flex; align-items: center; justify-conte
 .ntm-bookpg .ntm-sp-op > .ntm-rh, .ntm-bookpg .ntm-sp-sh > .ntm-rh { display: none; }
 .ntm-bookpg .ntm-sp-op, .ntm-bookpg .ntm-sp-sh { padding-top: 18px; }
 .ntm-bookpg .ntm-bks { width: 58px; } .ntm-bookpg .ntm-bks-r { gap: 6px; flex-wrap: nowrap; } @media (max-width: 359px) { .ntm-bookpg .ntm-bks { width: 52px; } .ntm-bookpg .ntm-bks-r { gap: 4px; } }
+
+/* ===== d12: RTL paper book on phones: mirror the book, mirror each page back ===== */
+.ntm-bookwrap-rtl { transform: scaleX(-1); }
+.ntm-book-rtl { touch-action: pan-y; }
+.ntm-book-rtl .ntm-flippage > .ntm-bookpg { transform: scaleX(-1); }
+.ntm-book-rtl, .ntm-book-rtl * { -webkit-user-select: none; user-select: none; }
