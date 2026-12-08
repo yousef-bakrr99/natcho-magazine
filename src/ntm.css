@@ -870,21 +870,20 @@ button.ntm-card:active { transform: scale(.97); }
 .ntm-flowstage { display: block; }
 .ntm-flowwrap { display: flex; flex-direction: column; }
 .ntm-fl.ntm-screen { flex: none; width: 100%; height: auto; padding: 0; overflow: visible; scroll-snap-align: none; display: flex; flex-direction: column; }
-.ntm-fl > .ntm-spg, .ntm-fl > .ntm-cv, .ntm-fl > .ntm-bk { flex: none; border-radius: 0; box-shadow: none; transform: none; opacity: 1; }
-.ntm-fl-cover { height: 100vh; height: 100svh; min-height: 560px; max-height: 940px; }
-.ntm-fl-cover > .ntm-cv { flex: 1; min-height: 0; }
+.ntm-screen.ntm-fl > .ntm-spg, .ntm-screen.ntm-fl > .ntm-cv, .ntm-screen.ntm-fl > .ntm-bk { flex: none; border-radius: 0; box-shadow: none; transform: none; opacity: 1; }
+.ntm-screen.ntm-fl-cover { height: 100vh; height: 100svh; min-height: 560px; max-height: 940px; }
+.ntm-screen.ntm-fl-cover > .ntm-cv { flex: 1; min-height: 0; }
 .ntm-fl .ntm-flow { padding-bottom: 30px; }
 .ntm-fl .ntm-flow .ntm-op-hero { flex: none; height: clamp(330px, 96vw, 460px); }
 .ntm-fl .ntm-flow .ntm-shelf-g { flex: none; height: auto; grid-auto-rows: var(--ntm-ih, 224px); align-content: start; row-gap: 34px; margin-top: 24px; }
-.ntm-fl .ntm-pk-pg { overflow: visible; }
-.ntm-fl > .ntm-bk { padding: 56px 20px 64px; }
+.ntm-screen.ntm-fl .ntm-pk-pg { overflow: visible; }
+.ntm-screen.ntm-fl > .ntm-bk { padding: 56px 20px 64px; }
 .ntm-fl .ntm-cv-hint { display: block; flex-basis: 100%; margin-top: 4px; font-weight: 700; color: var(--ntm-y); }
 .ntm-cv-hint { display: none; }
 /* wide screens: the designed pages, one under the other */
 .ntm-flow-pages { align-items: center; gap: 28px; padding: 28px 0 56px; }
 .ntm-flow-pages .ntm-fl.ntm-screen { width: auto; }
 .ntm-flow-pages .ntm-pg { box-shadow: 0 12px 40px rgba(1, 50, 22, .14); border-radius: 6px; }
-.ntm-flow-pages .ntm-cv-hint { font-size: 2.4em; }
 /* product links: the whole product is the link, nothing looks like a button */
 .ntm-body a.ntm-card { text-decoration: none; color: inherit; cursor: pointer; -webkit-tap-highlight-color: rgba(1, 114, 48, .08); }
 @media (hover: hover) { .ntm-ed a.ntm-it:hover .ntm-fig, .ntm-ed a.ntm-hero:hover .ntm-fig, a.ntm-pk-i:hover .ntm-pk-f { transform: translateY(-.4em); } }
@@ -894,6 +893,32 @@ button.ntm-card:active { transform: scale(.97); }
 .ntm-dark .ntm-cue-soon { background: none; color: #d6e6dc; }
 .ntm-flash .ntm-fig { animation: ntm-flash 1.6s ease 2; }
 @keyframes ntm-flash { 50% { transform: scale(1.06); } }
-.ntm-fl .ntm-bks { width: 58px; } .ntm-fl .ntm-bks-r { gap: 6px; flex-wrap: nowrap; }
-@media (max-width: 359px) { .ntm-fl .ntm-bks { width: 52px; } .ntm-fl .ntm-bks-r { gap: 4px; } }
+.ntm-screen.ntm-fl .ntm-bks { width: 58px; } .ntm-screen.ntm-fl .ntm-bks-r { gap: 6px; flex-wrap: nowrap; }
+@media (max-width: 359px) { .ntm-screen.ntm-fl .ntm-bks { width: 52px; } .ntm-screen.ntm-fl .ntm-bks-r { gap: 4px; } }
 .ntm-spg .ntm-it .ntm-st small { font-size: .82em; }
+.ntm-spg .ntm-pk-i .ntm-st small { font-size: .84em; }
+
+/* d9 — fixes from the independent review of the scroll edition (7.2) */
+/* phones: the price disc sits on the shelf beside the product's base, so it never floats away from a short/wide product */
+.ntm-screen .ntm-flow .ntm-it .ntm-st { top: auto; bottom: 14px; inset-inline-end: -4px; }
+.ntm-screen .ntm-flow .ntm-it-f::after { left: 6px; right: 6px; }
+/* an odd last offer becomes a full-width feature instead of an orphan */
+.ntm-screen .ntm-flow .ntm-orph .ntm-it-f { padding-inline: 12%; }
+.ntm-screen .ntm-flow .ntm-orph .ntm-st { inset-inline-end: 6%; }
+/* photos that could not be cut out: the white photo ground takes the page tint instead of a pasted white plate */
+.ntm-fig.ntm-framed, .ntm-fig.ntm-fam { mix-blend-mode: multiply; }
+.ntm-fig.ntm-framed > img, .ntm-fm.ntm-framed img { background: none; padding: 0; box-shadow: none; border-radius: .9em; }
+/* phones: no running head (the kicker already names the section); hero text in one column, action under the title */
+.ntm-screen .ntm-flow > .ntm-rh { display: none; }
+.ntm-screen .ntm-flow { padding-top: 26px; }
+.ntm-screen .ntm-flow .ntm-op-hero { height: clamp(300px, 86vw, 420px); }
+@container ntm-oph (min-height: 290px) {
+  .ntm-spg .ntm-hero-t { grid-template-columns: minmax(0, 1fr); grid-template-areas: "k" "n" "s" "c"; }
+  .ntm-spg .ntm-hero-t .ntm-cue { justify-self: start; margin-top: 4px; }
+}
+.ntm-wm { inset-inline-start: auto; inset-inline-end: -4px; }
+/* bundle names: three lines before the ellipsis */
+.ntm-screen .ntm-flow .ntm-it .ntm-nm { -webkit-line-clamp: 3; }
+/* «قريبًا على المتجر»: a quiet tag, not a grey sentence */
+.ntm-ed .ntm-it .ntm-cue-soon, .ntm-ed .ntm-hero .ntm-cue-soon { font-size: 12px; background: rgba(0, 0, 0, .055); padding: 1px 9px; border-radius: 999px; margin-top: 4px; }
+.ntm-pg .ntm-it .ntm-cue-soon, .ntm-pg .ntm-hero .ntm-cue-soon { font-size: 2.3em; padding: .05em .7em; }

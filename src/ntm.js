@@ -125,7 +125,7 @@
       '<b><bdi>' + p + '</bdi></b><small>ر.س</small>' + (o.save_pct >= 5 ? '<em>وفّر <bdi>' + o.save_pct + '%</bdi></em>' : '') + '</span>';
   }
   function offerLabel(o) { return o.title + '، ' + sar(o.price) + ' ريال' + (o.old ? ' بدل ' + sar(o.old) : '') + (o.save_pct >= 5 ? '، خصم ' + o.save_pct + '%' : '') + (isLive(o) ? '' : '، قريبًا على المتجر'); }
-  function cue(o, hero) { return isLive(o) ? (hero ? '<span class="ntm-cue ntm-cue-txt">اطلبه من المتجر' + I.left + '</span>' : '') : '<span class="ntm-cue ntm-cue-soon">قريبًا على المتجر</span>'; }
+  function cue(o, hero) { return isLive(o) ? '' : '<span class="ntm-cue ntm-cue-soon">قريبًا على المتجر</span>'; }
   function kindTag(o) { if (o.kind !== 'bundle') return ''; var n = (o.comps || []).length; return '<span class="ntm-kind">' + (n > 1 ? 'باقة · ' + (n === 2 ? 'منتجين' : '<bdi>' + n + '</bdi> منتجات') : 'باقة') + '</span>'; }
   function openTag(o, cls, label, st) {
     var live = isLive(o);
@@ -206,7 +206,7 @@
       '<h1 class="ntm-mast"><small>مجلة </small>ناتشو<span class="ntm-sr"> — ' + esc(ED.name) + '</span></h1>' +
       '<div class="ntm-cv-iss" aria-hidden="true"><span>' + esc(ED.name) + '</span></div>' +
       '<div class="ntm-cv-body"><div class="ntm-cv-txt"><p class="ntm-cv-theme">' + esc(ISS.theme).replace('… ', '… <br class="ntm-dbr">') + '</p><div class="ntm-cv-lines">' + lines + '</div></div>' + coverArt() + '</div>' +
-      '<div class="ntm-cv-foot">' + I.cal + '<span>' + datesLine(phase()) + '</span><span class="ntm-cv-vat">' + esc(ED.note) + '</span><span class="ntm-cv-hint">اضغط على أي منتج متاح يفتح صفحته في متجر ناتشو</span></div></div>';
+      '<div class="ntm-cv-foot">' + I.cal + '<span>' + datesLine(phase()) + '</span><span class="ntm-cv-vat">' + esc(ED.note) + '</span></div></div>';
   }
   function tocHTML(desk) {
     var items = SECS.map(function (s) {
@@ -227,7 +227,7 @@
   function picksHTML(desk, n) {
     var ps = picks();
     return '<div class="' + (desk ? 'ntm-pg' : 'ntm-spg') + ' ntm-ed ntm-dark ntm-pk-pg">' + rh(null) + '<span class="ntm-kl2">قائمة العدد</span><h2 class="ntm-hl">أكبر <bdi>' + ps.length + '</bdi> خصومات في العدد</h2>' +
-      '<p class="ntm-dek">من الأكبر للأصغر — اضغط على المتاح منها يفتح صفحته في المتجر.</p><ol class="ntm-pk">' + ps.map(function (o, i) {
+      '<p class="ntm-dek">من الأكبر للأصغر، من كل أقسام العدد.</p><ol class="ntm-pk">' + ps.map(function (o, i) {
         return '<li>' + openTag(o, 'ntm-pk-i', 'رقم ' + (i + 1) + ': ' + offerLabel(o)) + '<span class="ntm-pk-n" aria-hidden="true"><bdi>' + (i + 1) + '</bdi></span><span class="ntm-pk-f" aria-hidden="true">' + fig(o, 240) + '</span>' +
           '<span class="ntm-pk-t" aria-hidden="true"><span class="ntm-nm">' + esc(o.title) + '</span><small>' + esc(secOf(o).title) + '</small>' + cue(o) + '</span>' + stamp(o) + closeTag(o) + '</li>';
       }).join('') + '</ol>' +
@@ -310,7 +310,7 @@
     var os = ordered(s), alt = SECS.indexOf(s) % 2, rest = os.slice(1);
     return '<div class="ntm-spg ntm-ed ntm-flow ntm-m-' + (s.mood || 'skin') + (alt ? ' ntm-op-big' : '') + '">' + rh(s) + opHead(s) +
       '<div class="ntm-op-hero">' + (alt ? '<span class="ntm-wm" aria-hidden="true"><bdi>' + secNo(s) + '</bdi></span>' : '') + heroHTML(os[0], s, 560) + '</div>' +
-      (rest.length ? '<div class="ntm-shelf ntm-shelf-g" style="--ntm-gc:' + cols * 2 + '">' + rest.map(function (o, i) { return itemHTML(o, 320, '', place(i, rest.length, cols)); }).join('') + '</div>' : '') + '</div>';
+      (rest.length ? '<div class="ntm-shelf ntm-shelf-g" style="--ntm-gc:' + cols * 2 + '">' + rest.map(function (o, i) { return cols === 2 && rest.length % 2 && i === rest.length - 1 ? itemHTML(o, 560, 'ntm-orph', ' style="grid-column:1 / -1"') : itemHTML(o, 320, '', place(i, rest.length, cols)); }).join('') + '</div>' : '') + '</div>';
   }
   function buildScroll() {
     var stage = $('#ntm-stage'), W = stage.clientWidth || window.innerWidth, wide = WIDE_MQ.matches, model = pagesModel(), blocks = [];
@@ -328,7 +328,7 @@
       });
     }
     blocks.forEach(function (b) {
-      var sc = el('section', 'ntm-screen ntm-fl ntm-fl-' + b.pg.type, b.html); sc.id = 'ntm-p' + b.pg.n; sc.setAttribute('aria-label', b.pg.label); b.el = sc; wrap.appendChild(sc);
+      var sc = el('section', (wide ? '' : 'ntm-screen ') + 'ntm-fl ntm-fl-' + b.pg.type, b.html); sc.id = 'ntm-p' + b.pg.n; sc.setAttribute('aria-label', b.pg.label); b.el = sc; wrap.appendChild(sc);
     });
     stage.innerHTML = ''; stage.appendChild(wrap);
     var io = null;
