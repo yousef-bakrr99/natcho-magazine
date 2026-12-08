@@ -274,6 +274,7 @@
     stage.innerHTML = '<div class="ntm-desk"><button type="button" class="ntm-arrow" data-a="dprev" aria-label="الصفحة السابقة">' + I.right + '</button>' +
       '<div class="ntm-book" role="region" aria-roledescription="كتاب" aria-label="المجلة"></div><button type="button" class="ntm-arrow" data-a="dnext" aria-label="الصفحة التالية">' + I.left + '</button></div>';
     var book = $('.ntm-book', stage), flip = null, cur = 0;   // cur = index into model (0 = cover)
+    book.style.width = 2 * pw + 'px'; book.style.height = ph + 'px';   // reserve the spread's box: no layout shift while the flip library loads
     // RTL book: the library reads left-to-right, so pages go in reversed (back cover first) and it opens on the last index.
     for (var i = N - 1; i >= 0; i--) {
       var wrap = el('div', 'ntm-flippage', pageHTML(model[i], N)); wrap.setAttribute('data-density', i === 0 || i === N - 1 ? 'hard' : 'soft'); wrap.setAttribute('data-n', model[i].n); book.appendChild(wrap);
@@ -288,7 +289,7 @@
       sp.forEach(function (k) { seen(model[k], k + 1, via); });
     }
     function fallback() {   // no flip library: show the spread side by side
-      book.innerHTML = ''; book.className = 'ntm-book ntm-flipfallback';
+      book.innerHTML = ''; book.className = 'ntm-book ntm-flipfallback ntm-ready';
       var sp = spreadOf(cur).slice().reverse();
       sp.forEach(function (k) { var w = el('div', 'ntm-flippage', pageHTML(model[k], N)); w.setAttribute('data-n', model[k].n); book.appendChild(w); });
       bindPages(book); sync('fallback');
@@ -308,8 +309,8 @@
         startPage: N - 1, clickEventForward: true, disableFlipByClick: true, flippingTime: RM ? 1 : 750, useMouseEvents: true, showPageCorners: !RM });
       flip.loadFromHTML($$('.ntm-flippage', book));
       flip.on('flip', function (e) { cur = N - 1 - e.data; sync('flip'); });
-      bindPages(book); sync('open');
-    }).catch(fallback);
+      bindPages(book); book.classList.add('ntm-ready'); sync('open');
+    }).catch(function () { book.classList.add('ntm-ready'); fallback(); });
     return api;
   }
   var flipLib = null;

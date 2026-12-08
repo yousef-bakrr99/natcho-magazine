@@ -311,3 +311,6 @@ button.ntm-card:active { transform: scale(.97); }
 /* r6 */
 .ntm-pg .ntm-old { font-size: calc(var(--ntm-np, 5.4em) * .55); }
 .ntm-pg .ntm-old small { font-size: 1em; }
+
+/* live-site fix: hide pages until the flip library has built the book (they would stack and shift the layout) */
+.ntm-book:not(.ntm-ready) > .ntm-flippage { position: absolute; inset: 0; visibility: hidden; }
