@@ -939,3 +939,34 @@ button.ntm-card:active { transform: scale(.97); }
 .ntm-pg .ntm-plus { font-size: 5.6em; }
 .ntm-ed .ntm-it .ntm-kind { top: auto; bottom: .5em; inset-inline-start: .3em; z-index: 21; }
 .ntm-screen .ntm-flow .ntm-it .ntm-kind { font-size: 11.5px; }
+
+/* d11 — owner 12-08: back to a real book feel (page turn, swipe), keeping everything from the scroll rounds */
+html.ntm-bookmode, html.ntm-bookmode body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+html.ntm-bookmode .ntm-app { height: 100%; min-height: 0; }
+html.ntm-bookmode .ntm-stage { display: flex; align-items: center; justify-content: center; height: 100%; overflow: hidden; }
+.ntm-bookwrap { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+.ntm-book-m { touch-action: pan-y; }
+.ntm-book-m:not(.ntm-ready) > .ntm-flippage:not(:last-child) { display: none; }
+.ntm-flippage > .ntm-bookpg { width: 100%; height: 100%; padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.ntm-bookpg > .ntm-spg, .ntm-bookpg > .ntm-cv, .ntm-bookpg > .ntm-bk { flex: 1; min-height: 0; border-radius: 0; box-shadow: none; transform: none; opacity: 1; }
+.ntm-bookpg > .ntm-spg { padding: 14px 16px 0; }
+/* desktop: no arrow buttons — drag a corner, tap a page, or use the keyboard */
+.ntm-arrow { display: none; }
+/* the cover's bottom-left corner is turned up a little: the page invites a turn without any words */
+.ntm-bookpg > .ntm-cv::after, .ntm-flippage > .ntm-pg.ntm-cv::after { content: ""; position: absolute; left: 0; bottom: 0; width: 46px; height: 46px; z-index: 6; pointer-events: none;
+  background: linear-gradient(45deg, #efe9d6 0, #fffdf5 46%, rgba(0, 0, 0, .22) 50%, transparent 53%); filter: drop-shadow(2px -2px 3px rgba(0, 0, 0, .3));
+  transform-origin: 0 100%; animation: ntm-peel 1.8s ease-in-out .9s 2; }
+.ntm-flippage > .ntm-pg.ntm-cv::after { width: 7em; height: 7em; }
+@keyframes ntm-peel { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.55); } }
+@media (prefers-reduced-motion: reduce) { .ntm-bookpg > .ntm-cv::after, .ntm-flippage > .ntm-pg.ntm-cv::after { animation: none; } }
+/* phone pages keep the scroll-round fixes: price disc in the corner off the product, clear bundle «+», «باقة» tag */
+.ntm-bookpg .ntm-it .ntm-fig { padding-block-start: 27%; padding-inline-end: 12%; }
+.ntm-bookpg .ntm-it .ntm-st { top: -6px; bottom: auto; inset-inline-end: -6px; font-size: 13px; padding-bottom: .78em; }
+.ntm-bookpg .ntm-it .ntm-st b { font-size: 1.4em; }
+.ntm-bookpg .ntm-it .ntm-st small, .ntm-bookpg .ntm-it .ntm-st em { font-size: .87em; }
+.ntm-bookpg .ntm-it .ntm-st em { bottom: -.5em; }
+.ntm-bookpg .ntm-it-f::after { left: 6px; right: 6px; }
+.ntm-bookpg .ntm-it .ntm-kind { font-size: 11.5px; }
+.ntm-bookpg .ntm-sp-op > .ntm-rh, .ntm-bookpg .ntm-sp-sh > .ntm-rh { display: none; }
+.ntm-bookpg .ntm-sp-op, .ntm-bookpg .ntm-sp-sh { padding-top: 18px; }
+.ntm-bookpg .ntm-bks { width: 58px; } .ntm-bookpg .ntm-bks-r { gap: 6px; flex-wrap: nowrap; } @media (max-width: 359px) { .ntm-bookpg .ntm-bks { width: 52px; } .ntm-bookpg .ntm-bks-r { gap: 4px; } }

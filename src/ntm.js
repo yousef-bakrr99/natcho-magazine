@@ -305,6 +305,72 @@
     return Math.max(380, Math.round(h));
   }
 
+  /* ================= book view (owner 12-08): pages turn like a printed magazine, swipe on phones, no app chrome ================= */
+  function mobileScreens() {
+    var stage = $('#ntm-stage'), H = stageHeight(), W = stage.clientWidth || window.innerWidth;
+    var cols = W >= 600 ? 3 : 2, itemH = W < 360 ? 164 : W >= 600 ? 236 : 198;
+    var inner = H - 18, headOp = W >= 600 ? 196 : W < 360 ? 170 : 182, headSh = W >= 600 ? 96 : 84, foH = 30, heroMin = W < 360 ? 186 : 200;
+    var cap = inner - headOp - foH - heroMin - 12 >= itemH ? cols : 0;
+    var rows = Math.max(1, Math.floor((inner - headSh - foH - 12) / itemH)), per = rows * cols;
+    var screens = [];
+    pagesModel().forEach(function (pg) {
+      if (pg.type !== 'section') { screens.push({ pg: pg, kind: pg.type }); return; }
+      if (!pg.first) return;
+      var sec = pg.sec, os = ordered(sec), rest = os.slice(1);
+      var ex = rest.length <= cap ? rest.length : rest.length - cap === 1 ? Math.max(0, cap - 1) : cap;   // opener = hero + one shelf row when it fits
+      screens.push({ pg: pg, kind: 'opener', sec: sec, hero: os[0], items: rest.slice(0, ex), cols: cols });
+      rest = rest.slice(ex);
+      var chunks = Math.ceil(rest.length / per), size = chunks ? Math.ceil(rest.length / chunks) : 0;
+      for (var c = 0; c < chunks; c++) screens.push({ pg: pg, kind: 'shelf', sec: sec, items: rest.slice(c * size, (c + 1) * size), part: c + 2, parts: chunks + 1, cols: cols });
+    });
+    MOBNO = {}; screens.forEach(function (x, i) { if (x.kind === 'opener' && !MOBNO[x.sec.id]) MOBNO[x.sec.id] = i + 1; });
+    screens.forEach(function (x, i) { x.label = x.pg.label + (x.kind === 'shelf' ? ' (' + x.part + '/' + x.parts + ')' : x.kind === 'opener' && screens[i + 1] && screens[i + 1].kind === 'shelf' ? ' (1/' + screens[i + 1].parts + ')' : ''); });
+    document.documentElement.style.setProperty('--ntm-ih', itemH + 'px');
+    return screens;
+  }
+  var root_tap_block = 0;
+  function buildBook() {
+    FLOWMODE = false;
+    var stage = $('#ntm-stage'), screens = mobileScreens(), N = screens.length, H = stageHeight(), W = stage.clientWidth || window.innerWidth;
+    stage.innerHTML = '<div class="ntm-bookwrap"><div class="ntm-book ntm-book-m" role="region" aria-roledescription="كتاب" aria-label="مجلة ناتشو"></div></div>';
+    var book = $('.ntm-book', stage), flip = null, cur = 0;
+    book.style.width = W + 'px'; book.style.height = H + 'px';
+    // RTL book: the library reads left-to-right, so pages go in reversed and it opens on the last index (= our cover).
+    for (var i = N - 1; i >= 0; i--) {
+      var x = screens[i], html = x.kind === 'cover' ? coverHTML(false) : x.kind === 'picks' ? picksHTML(false) : x.kind === 'back' ? backHTML(false) : screenHTML(x);
+      var wrap = el('div', 'ntm-flippage', '<section class="ntm-screen ntm-bookpg" aria-label="' + esc(x.label) + '">' + html + '</section>');
+      wrap.setAttribute('data-density', i === 0 || i === N - 1 ? 'hard' : 'soft'); wrap.setAttribute('data-i', i); book.appendChild(wrap);
+    }
+    function sync(via) {
+      $$('.ntm-flippage', book).forEach(function (n) { var vis = +n.getAttribute('data-i') === cur; n.setAttribute('aria-hidden', vis ? 'false' : 'true'); n.toggleAttribute('inert', !vis); });
+      seen(screens[cur].pg, cur + 1, via, screens[cur].label);
+    }
+    function go(i, via) { i = Math.max(0, Math.min(N - 1, i)); if (flip) { flip.turnToPage(N - 1 - i); } cur = i; sync(via || 'nav'); }
+    var api = { kind: 'book', count: N, go: go, cur: function () { return cur; },
+      next: function () { if (flip && cur < N - 1) flip.flipPrev('bottom'); }, prev: function () { if (flip && cur > 0) flip.flipNext('bottom'); },
+      half: function (x) { return x < W / 2 ? 'next' : 'prev'; }, _f: function () { return flip; },
+      pageOf: function (n) { for (var k = 0; k < N; k++) if (screens[k].pg.n === n || (screens[k].sec && screens[k].sec.nums.indexOf(n) > -1)) return k; return 0; },
+      offerScreen: function (id) { for (var k = 0; k < N; k++) if ((screens[k].hero && screens[k].hero.id === id) || (screens[k].items || []).some(function (o) { return o.id === id; })) return k; return -1; },
+      destroy: function () { try { flip && flip.destroy(); } catch (e) {} } };
+    loadFlipLib().then(function () {
+      if (!window.St || !window.St.PageFlip) throw new Error('no lib');
+      flip = new St.PageFlip(book, { width: W, height: H, size: 'fixed', usePortrait: true, showCover: true, startPage: N - 1, drawShadow: true, maxShadowOpacity: .45,
+        flippingTime: RM ? 1 : 650, mobileScrollSupport: true, clickEventForward: true, disableFlipByClick: false, useMouseEvents: false, showPageCorners: false });
+      flip.loadFromHTML($$('.ntm-flippage', book));
+      flip.on('flip', function (e) { cur = N - 1 - e.data; sync('flip'); });
+      book.classList.add('ntm-ready'); sync('open');
+      // our own swipe: finger left→right turns forward (RTL book), right→left turns back; taps stay taps (links work)
+      var t0 = null;
+      book.addEventListener('touchstart', function (e) { var t = e.changedTouches[0]; t0 = [t.clientX, t.clientY, Date.now()]; }, { passive: true });
+      book.addEventListener('touchend', function (e) {
+        if (!t0) return; var t = e.changedTouches[0], dx = t.clientX - t0[0], dy = t.clientY - t0[1]; t0 = null;
+        if (Math.abs(dx) < 40 || Math.abs(dy) > Math.abs(dx) * .8) return;
+        root_tap_block = Date.now(); if (dx > 0) next(); else prev();
+      }, { passive: true });
+    }).catch(function () { render('scroll'); });
+    return api;
+  }
+
   /* ================= scroll view (owner 12-08: plain vertical scroll like a printed flyer, no app chrome) ================= */
   function flowSecHTML(s, cols) {
     var os = ordered(s), alt = SECS.indexOf(s) % 2, rest = os.slice(1);
@@ -450,7 +516,7 @@
       book.innerHTML = ''; book.className = 'ntm-book ntm-flipfallback ntm-ready';
       var sp = spreadOf(cur).slice().reverse();
       sp.forEach(function (k) { var w = el('div', 'ntm-flippage', pageHTML(model[k], N)); w.setAttribute('data-n', model[k].n); book.appendChild(w); });
-      bindPages(book); sync('fallback');
+      bindPages(stage); sync('fallback');
     }
     function go(i, via) {
       i = Math.max(0, Math.min(N - 1, i));
@@ -459,7 +525,7 @@
     }
     $('[data-a="dnext"]', stage).onclick = function () { if (flip) flip.flipPrev(); else go(spreadOf(cur).pop() + 1, 'arrow'); track('magazine_nav', { via: 'arrow', dir: 'next' }); };
     $('[data-a="dprev"]', stage).onclick = function () { if (flip) flip.flipNext(); else go(spreadOf(cur)[0] - 1, 'arrow'); track('magazine_nav', { via: 'arrow', dir: 'prev' }); };
-    var api = { kind: 'flip', count: N, go: go, cur: function () { return cur; }, pageOf: function (n) { return n - 1; },
+    var api = { kind: 'flip', count: N, go: go, cur: function () { return cur; }, pageOf: function (n) { return n - 1; }, half: function (x) { var r = book.getBoundingClientRect(); return x < r.left + r.width / 2 ? 'next' : 'prev'; },
       offerScreen: function (id) { for (var k = 0; k < N; k++) if ((model[k].items || []).some(function (o) { return o.id === id; })) return k; return -1; }, destroy: function () { try { flip && flip.destroy(); } catch (e) {} } };
     loadFlipLib().then(function () {
       if (!window.St || !window.St.PageFlip) throw new Error('no lib');
@@ -467,7 +533,7 @@
         startPage: N - 1, clickEventForward: true, disableFlipByClick: true, flippingTime: RM ? 1 : 750, useMouseEvents: true, showPageCorners: !RM });
       flip.loadFromHTML($$('.ntm-flippage', book));
       flip.on('flip', function (e) { cur = N - 1 - e.data; sync('flip'); });
-      bindPages(book); book.classList.add('ntm-ready'); sync('open');
+      bindPages(stage); book.classList.add('ntm-ready'); sync('open');
     }).catch(function () { book.classList.add('ntm-ready'); fallback(); });
     return api;
   }
@@ -504,7 +570,13 @@
   }
   function bindPages(root) {
     if (root._ntmBound) return; root._ntmBound = 1;
+    root.addEventListener('pointerdown', function (e) { root._pd = [e.clientX, e.clientY]; }, true);
     root.addEventListener('click', function (e) {
+      if (view && view.half && !e.target.closest('a, button')) {
+        var pd = root._pd || [e.clientX, e.clientY];
+        if (Date.now() - root_tap_block > 400 && Math.abs(e.clientX - pd[0]) + Math.abs(e.clientY - pd[1]) < 10) { if (view.half(e.clientX) === 'next') next(); else prev(); }
+        return;
+      }
       var c = e.target.closest('a[data-offer]');
       if (c) { var o = BYID[c.getAttribute('data-offer')];
         if (o) { track('magazine_product_click', { offer_id: o.id, link_url: o.url, item_id: gaItem(o).item_id }); track('select_item', { ecommerce: { item_list_id: ED.id, item_list_name: ED.name, items: [gaItem(o)] } }); }
@@ -517,10 +589,12 @@
     $$('[data-out]', root).forEach(outLink);
   }
 
-  function render() {
+  function render(force) {
     if (view) view.destroy();
-    var keep = 1;
-    view = buildScroll();
+    var keep = 1, mode = force || (/[?&]view=scroll/.test(location.search) ? 'scroll' : WIDE_MQ.matches ? 'flip' : 'book');
+    document.documentElement.classList.toggle('ntm-bookmode', mode !== 'scroll');
+    view = mode === 'scroll' ? buildScroll() : mode === 'flip' ? buildFlip() : buildBook();
+    window.NTM_VIEW = view;   // read-only handle for the QA scripts
     bindPages($('#ntm-stage'));
     if (keep > 1) view.go(view.pageOf(keep), 'resize');
   }
@@ -668,11 +742,12 @@
       if (e.key === 'ArrowLeft') { next(); e.preventDefault(); } else if (e.key === 'ArrowRight') { prev(); e.preventDefault(); }
     });
   }
-  function next() { if (view.kind === 'flip') $('[data-a="dnext"]').click(); else { view.go(view.cur() + 1, 'arrow'); track('magazine_nav', { via: 'arrow', dir: 'next' }); } }
-  function prev() { if (view.kind === 'flip') $('[data-a="dprev"]').click(); else { view.go(view.cur() - 1, 'arrow'); track('magazine_nav', { via: 'arrow', dir: 'prev' }); } }
+  function next() { if (view.next) { view.next(); track('magazine_nav', { via: 'arrow', dir: 'next' }); } else if (view.kind === 'flip') $('[data-a="dnext"]').click(); else { view.go(view.cur() + 1, 'arrow'); track('magazine_nav', { via: 'arrow', dir: 'next' }); } }
+  function prev() { if (view.prev) { view.prev(); track('magazine_nav', { via: 'arrow', dir: 'prev' }); } else if (view.kind === 'flip') $('[data-a="dprev"]').click(); else { view.go(view.cur() - 1, 'arrow'); track('magazine_nav', { via: 'arrow', dir: 'prev' }); } }
   function deepLink() {
     var h = location.hash.replace('#', '');
-    if (BYID[h]) { var t = $('[data-offer="' + h + '"]'); if (t) setTimeout(function () { t.scrollIntoView({ block: 'center' }); t.classList.add('ntm-flash'); }, 300); }
+    if (BYID[h] && view.kind !== 'scroll') { var k = view.offerScreen(h); if (k > -1) view.go(k, 'deeplink'); }
+    else if (BYID[h]) { var t = $('[data-offer="' + h + '"]'); if (t) setTimeout(function () { t.scrollIntoView({ block: 'center' }); t.classList.add('ntm-flash'); }, 300); }
     else if (/^p\d+$/.test(h)) view.go(view.pageOf(+h.slice(1)), 'deeplink');
   }
   function start(d) {
@@ -689,7 +764,7 @@
     if (picks().length >= 3) pgs.push({ n: pgs.length + 1, type: 'picks' });
     pgs.push({ n: pgs.length + 1, type: 'back' }); ED.pages = pgs;
     document.title = 'مجلة ناتشو | ' + d.name;
-    shell(); render();
+    shell(); render(); keys();
     var rt = 0, lastW = window.innerWidth, lastWide = WIDE_MQ.matches;
     window.addEventListener('resize', function () {
       clearTimeout(rt); rt = setTimeout(function () {
