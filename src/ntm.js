@@ -12,7 +12,7 @@
   var ON_STORE = /(^|\.)natchostore\.com$/.test(location.hostname);
   var NOW = (function () { var q = QS.get('ntm_now'); var d = q ? new Date(q + 'T12:00:00+03:00') : new Date(); return isNaN(d) ? new Date() : d; })();
   var ENTRY = { source: QS.get('utm_source') || (document.referrer ? 'referral' : 'direct'), medium: QS.get('utm_medium') || '' };
-  var WIDE_MQ = window.matchMedia('(min-width: 900px)');
+  var WIDE_MQ = window.matchMedia('(min-width: 900px)'), FLOWMODE = false;
   var ED = null, OFFERS = [], BYID = {}, SECS = [], app = document.getElementById('ntm-app');
 
   /* ---------- helpers ---------- */
@@ -78,7 +78,7 @@
   }
   function chipHTML() {
     var p = phase();
-    if (p.k === 'soon') return '<span class="ntm-chip"><i></i>عروض 2027 من <bdi>' + dayMonth(ED.valid_from) + '</bdi> لحد <bdi>' + dayMonth(ED.valid_to) + '</bdi></span>';
+    if (p.k === 'soon') return '<span class="ntm-chip"><i></i><span class="ntm-chip-l">عروض 2027 </span>من <bdi>' + dayMonth(ED.valid_from) + '</bdi> لحد <bdi>' + dayMonth(ED.valid_to) + '</bdi></span>';
     if (p.k === 'over') return '<span class="ntm-chip"><i></i>انتهت عروض هذا العدد</span>';
     if (p.left <= 3) return '<span class="ntm-chip ntm-urgent"><i></i>' + (p.left <= 1 ? 'آخر يوم للعروض' : 'باقي <bdi>' + p.left + '</bdi> أيام على نهاية العروض') + '</span>';
     return '<span class="ntm-chip"><i></i>العروض سارية لحد <bdi>' + dayMonth(ED.valid_to) + '</bdi></span>';
@@ -90,59 +90,188 @@
   function visibleCount() { return OFFERS.filter(function (o) { return isLive(o) || CFG.pending !== 'hide'; }).length; }
   function liveCount() { return OFFERS.filter(isLive).length; }
 
-  /* ---------- shared fragments ---------- */
-  function collage(o, w) {
-    var cs = (o.comps || []).filter(function (c) { return c.img; });
-    if (!cs.length) return '<div class="ntm-col ntm-c1"><span><span class="ntm-noimg"></span></span></div>';
+  /* ---------- editorial fragments (design rounds d1+: cut-outs, price stamps, openers, shelves) ---------- */
+  var ISS = {};
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  var MOBNO = null;   // section id -> mobile screen number (pager) ; null in the flipbook
+  function pageNo(s) { return MOBNO && MOBNO[s.id] ? MOBNO[s.id] : s.page; }
+  function secNo(s) { return pad2(SECS.indexOf(s) + 1); }
+  function secMax(s) { return secOffers(s.id).reduce(function (m, o) { return Math.max(m, o.save_pct || 0); }, 0); }
+  function dekHTML(s) { return esc(s.dek || s.sub || '').replace(/\s\{max\}%/, '\u00a0{max}%').replace('{max}%', '<bdi>' + secMax(s) + '%</bdi>'); }
+  function srcOf(it, w) { return (w <= 420 && it.cut_s) || it.cut || img(it.img, w); }   // 360px cut-outs for shelves/thumbnails, 720px for heroes
+  function fig(o, w, eager) {
+    var ld = eager ? ' fetchpriority="high"' : ' loading="lazy"';
+    if (o.kind !== 'bundle' && (o.cut || o.img))
+      return '<span class="ntm-fig' + (o.cut ? '' : ' ntm-framed') + '"><img src="' + esc(srcOf(o, w)) + '" alt=""' + ld + ' decoding="async"><i class="ntm-cs"></i></span>';
+    var comps = o.comps || [], cs = [];
+    comps.forEach(function (c) { if (c.img) { cs.push(c); if (comps.length === 1 && c.qty > 1) cs.push(c); } });   // «قطعتين»: show the pair
     cs = cs.slice(0, 4);
-    return '<div class="ntm-col ntm-c' + cs.length + '">' + cs.map(function (c) {
-      return '<span><img src="' + esc(img(c.img, w)) + '" alt="" loading="lazy" decoding="async">' + (c.qty > 1 ? '<em>×<bdi>' + c.qty + '</bdi></em>' : '') + '</span>';
-    }).join('') + '</div>';
+    if (!cs.length) return '<span class="ntm-fig"><span class="ntm-noimg"></span></span>';
+    var S = { 1: [1], 2: [1, .9], 3: [.86, 1, .9], 4: [.8, 1, .92, .78] }[cs.length];
+    var u = cs.map(function (c, i) { var ar = c.cut ? (c.ar || .6) : Math.min(c.ar || 1, 1.2) * .9; return { c: c, s: S[i], w: ar * S[i] }; });
+    var x = 0, pos = [];
+    u.forEach(function (it, i) { if (i) x -= .16 * Math.min(it.w, u[i - 1].w); pos.push(x); x += it.w; });
+    var Wt = x, mid = (u.length - 1) / 2, html = '', pair = comps.length === 1;
+    u.forEach(function (it, i) {
+      html += '<span class="ntm-fm' + (it.c.cut ? '' : ' ntm-framed') + '" style="right:' + (pos[i] / Wt * 100).toFixed(2) + '%;width:' + (it.w / Wt * 100).toFixed(2) + '%;height:' + Math.round(it.s * 100) + '%;z-index:' + (10 - Math.round(Math.abs(i - mid) * 2)) + '">' +
+        '<img src="' + esc(srcOf(it.c, 360)) + '" alt=""' + ld + ' decoding="async"></span>';
+      if (i && !pair) html += '<b class="ntm-plus" style="right:' + ((pos[i] + .08 * Math.min(it.w, u[i - 1].w)) / Wt * 100).toFixed(2) + '%">+</b>';
+    });
+    return '<span class="ntm-fig ntm-fam" style="--ntm-far:' + Wt.toFixed(3) + '"><span class="ntm-famw">' + html + '</span><i class="ntm-cs"></i></span>';
   }
-  function photo(o, w, eager) {
-    if (o.img) return '<img src="' + esc(img(o.img, w)) + '" alt="" ' + (eager ? 'fetchpriority="high"' : 'loading="lazy"') + ' decoding="async">';
-    return collage(o, Math.round(w / 1.6));
+  function stamp(o, cls) {
+    var p = sar(o.price);
+    return '<span class="ntm-st' + (p.length >= 4 ? ' ntm-st-l' : '') + (cls ? ' ' + cls : '') + '" aria-hidden="true">' + (o.old ? '<span class="ntm-st-o"><s><bdi>' + sar(o.old) + '</bdi></s></span>' : '<span class="ntm-st-o">سعر العدد</span>') +
+      '<b><bdi>' + p + '</bdi></b><small>ر.س</small>' + (o.save_pct >= 5 ? '<em>وفّر <bdi>' + o.save_pct + '%</bdi></em>' : '') + '</span>';
+  }
+  function offerLabel(o) { return o.title + '، ' + sar(o.price) + ' ريال' + (o.old ? ' بدل ' + sar(o.old) : '') + (o.save_pct >= 5 ? '، خصم ' + o.save_pct + '%' : '') + (isLive(o) ? '' : '، قريبًا على المتجر'); }
+  function cue(o, hero) { return isLive(o) ? (hero ? '<span class="ntm-cue ntm-cue-txt">اطلبه من المتجر' + I.left + '</span>' : '') : '<span class="ntm-cue ntm-cue-soon">قريبًا على المتجر</span>'; }
+  function kindTag(o) { if (o.kind !== 'bundle') return ''; var n = (o.comps || []).length; return '<span class="ntm-kind">' + (n > 1 ? 'باقة · ' + (n === 2 ? 'منتجين' : '<bdi>' + n + '</bdi> منتجات') : 'باقة') + '</span>'; }
+  function openTag(o, cls, label, st) {
+    var live = isLive(o);
+    return '<' + (live ? 'a href="' + esc(withUtm(o.url, o.id)) + '" data-offer="' + o.id + '"' : 'div role="group"') + ' class="ntm-card ' + cls + (live ? '' : ' ntm-soon') + '" aria-label="' + esc(label || offerLabel(o)) + '"' + (st || '') + '>';
+  }
+  function closeTag(o) { return isLive(o) ? '</a>' : '</div>'; }
+  function place(i, n, cols) { var r = n % cols; return r && i === n - r ? ' style="grid-column:' + (cols - r + 1) + ' / span 2"' : ''; }
+  function itemHTML(o, w, cls, st) {
+    return openTag(o, 'ntm-it' + (cls ? ' ' + cls : ''), null, st) +
+      '<span class="ntm-it-f" aria-hidden="true">' + fig(o, w) + stamp(o) + (/ntm-panel/.test(cls || '') ? kindTag(o) : '') + '</span>' +
+      '<span class="ntm-it-t" aria-hidden="true"><span class="ntm-nm">' + esc(o.title) + '</span>' + cue(o) + '</span>' + closeTag(o);
+  }
+  function ordered(s) {
+    var os = secOffers(s.id); if (!os.length) return os;
+    var live = os.filter(isLive), pool = live.length ? live : os;
+    var hero = pool.slice().sort(function (a, b) { return b.save_pct - a.save_pct; })[0];
+    return [hero].concat(os.filter(function (o) { return o !== hero; }));
+  }
+  function heroKick(o, s) { if (o.save_pct && o.save_pct === secMax(s)) return 'أكبر خصم في القسم'; return isLive(o) ? 'متاح للطلب الآن' : 'اختيارنا من القسم'; }
+  function heroHTML(o, s, w) {
+    return openTag(o, 'ntm-hero') + '<span class="ntm-hero-f" aria-hidden="true"><span class="ntm-hero-sq"><i class="ntm-disc"></i>' + fig(o, w, true) + stamp(o, 'ntm-st-xl') + kindTag(o) + '</span></span>' +
+      '<span class="ntm-hero-t" aria-hidden="true"><span class="ntm-hk">' + heroKick(o, s) + '</span><span class="ntm-hn">' + esc(o.title) + '</span>' +
+      (o.save_amt > 0 ? '<span class="ntm-hs">توفّر <bdi>' + sar(o.save_amt) + '</bdi> ر.س</span>' : '') + cue(o, 1) + '</span>' + closeTag(o);
+  }
+  function rh(s) { return '<div class="ntm-rh" aria-hidden="true"><span><span class="ntm-rh-m"><b>مجلة ناتشو</b> · </span>العدد <bdi>' + esc(ISS.no) + '</bdi></span><span>' + (s ? esc(s.title) : esc(ISS.season)) + '</span></div>'; }
+  function folio(n) { return '<div class="ntm-fo' + (n % 2 ? ' ntm-fo-odd' : '') + '"><b aria-hidden="true"><bdi>' + pad2(n) + '</bdi></b><span>' + esc(ED.note) + ' · natchostore.com</span></div>'; }
+  function mfolio() { return '<div class="ntm-fo"><span>' + esc(ED.note) + ' · natchostore.com</span></div>'; }
+  function opHead(s) {
+    var m = secMax(s), n = secOffers(s.id).length;
+    return '<header class="ntm-oh"><div class="ntm-kick"><span class="ntm-kn" aria-hidden="true"><bdi>' + secNo(s) + '</bdi></span><span class="ntm-kl">' + esc(s.title) +
+      '<small><bdi>' + nOffers(n) + '</bdi>' + (m ? ' · خصومات لحد <bdi>' + m + '%</bdi>' : '') + '</small></span></div>' +
+      '<h2 class="ntm-hl">' + esc(s.head || s.title) + '</h2><p class="ntm-dek">' + dekHTML(s) + '</p></header>';
+  }
+  function shHead(s, part, parts) {
+    return '<header class="ntm-oh-s"><span class="ntm-kn" aria-hidden="true"><bdi>' + secNo(s) + '</bdi></span><h2>كمان في <b>' + esc(s.title) + '</b>' +
+      (parts > 1 ? ' <small>(<bdi>' + part + '/' + parts + '</bdi>)</small>' : '') + '</h2></header>';
   }
   function priceHTML(o) {
     return '<span class="ntm-prc"><span class="ntm-now"><bdi>' + sar(o.price) + '</bdi><small>ر.س</small></span>' +
       (o.old ? '<del class="ntm-old"><span class="ntm-sr">بدل </span><bdi>' + sar(o.old) + '</bdi><small>ر.س</small></del>' : '') + '</span>';
   }
-  function cardHTML(o, w) {
-    var live = isLive(o), tag = live ? 'button' : 'div';
-    var label = o.title + '، ' + sar(o.price) + ' ريال' + (o.old ? ' بدل ' + sar(o.old) : '') + (o.save_pct >= 5 ? '، خصم ' + o.save_pct + '%' : '') + (live ? '' : '، قريبًا على المتجر');
-    return '<' + tag + (live ? ' type="button" data-offer="' + o.id + '"' : ' role="group"') + ' class="ntm-card' + (live ? '' : ' ntm-soon') + '" aria-label="' + esc(label) + '">' +
-      (o.save_pct >= 5 ? '<span class="ntm-badge" aria-hidden="true">خصم <bdi>' + o.save_pct + '%</bdi></span>' : '') +
+  function cardHTML(o, w) {   // compact card: all-offers list only
+    var live = isLive(o);
+    return openTag(o, 'ntm-lc') + (o.save_pct >= 5 ? '<span class="ntm-badge" aria-hidden="true">خصم <bdi>' + o.save_pct + '%</bdi></span>' : '') +
       (o.kind === 'bundle' ? '<span class="ntm-kind" aria-hidden="true">باقة</span>' : '') +
-      '<span class="ntm-ph" aria-hidden="true">' + photo(o, w) + '</span>' +
+      '<span class="ntm-ph ntm-m-' + (secOf(o).mood || 'skin') + '" aria-hidden="true">' + fig(o, w) + '</span>' +
       '<span class="ntm-nm" aria-hidden="true">' + esc(o.title) + '</span><span aria-hidden="true">' + priceHTML(o) + '</span>' +
-      (live ? '<span class="ntm-tapme" aria-hidden="true">' + I.tap + 'التفاصيل والطلب</span>' : '<span class="ntm-soonlbl" aria-hidden="true">قريبًا على المتجر</span>') +
-      '</' + tag + '>';
-  }
-  function coverTiles(w) {
-    var pick = OFFERS.filter(function (o) { return o.img; }).sort(function (a, b) { return b.save_pct - a.save_pct; }).slice(0, 4);
-    return pick.map(function (o) { return '<span><img src="' + esc(img(o.img, w)) + '" alt="" decoding="async"></span>'; }).join('');
+      (live ? '<span class="ntm-tapme" aria-hidden="true">' + I.tap + 'التفاصيل والطلب</span>' : '<span class="ntm-soonlbl" aria-hidden="true">قريبًا على المتجر</span>') + closeTag(o);
   }
   function maxSave() { return OFFERS.reduce(function (m, o) { return Math.max(m, isLive(o) || CFG.pending !== 'hide' ? o.save_pct : 0); }, 0); }
-  function tocItems(thumbW) {
-    return SECS.map(function (s) {
-      var os = secOffers(s.id), lv = os.filter(isLive).length, top = os.slice().sort(function (a, b) { return b.save_pct - a.save_pct; })[0];
-      return '<button type="button" class="ntm-toc-i" data-sec="' + s.id + '"><span class="ntm-thumb" aria-hidden="true">' + (top ? photo(top, thumbW) : '') + '</span>' +
-        '<span><b>' + esc(s.title) + '</b><small><bdi>' + nOffers(os.length) + '</bdi>' + (top && top.save_pct ? ' · <span class="ntm-nw">خصم لحد <bdi>' + top.save_pct + '%</bdi></span>' : '') + '</small>' + (lv === 0 ? '<small class="ntm-avl">قريبًا على المتجر</small>' : lv < os.length ? '<small class="ntm-avl ntm-avl-on">' + (lv === 1 ? 'عرض واحد' : '<bdi>' + lv + '</bdi>') + ' متاح للطلب الآن</small>' : '') + '</span>' +
-        '<span class="ntm-go" aria-hidden="true">صفحة <bdi>' + s.page + '</bdi>' + I.left + '</span></button>';
-    }).join('');
-  }
+  function picks() { return OFFERS.filter(function (o) { return (isLive(o) || CFG.pending !== 'hide') && o.save_pct > 0; }).sort(function (a, b) { return b.save_pct - a.save_pct; }).slice(0, 5); }
   var HOWTO = '<div class="ntm-howto"><h3>إزاي تطلب؟</h3><ol><li>اضغط على المنتج اللي عاجبك.</li><li>شوف السعر والتوفير ومدة العرض.</li><li>اضغط «اطلبه من ناتشو» وكمّل الطلب في المتجر.</li></ol></div>';
 
+  /* cover: masthead, issue line, theme, cover lines, product still-life on a light disc */
+  function coverPicks() {
+    var ids = ['skin', 'honey', 'skinset', 'hair', 'health'].concat(SECS.map(function (s) { return s.id; })), out = [], used = {};
+    ids.forEach(function (id) {
+      if (out.length >= 5 || used['s:' + id]) return;
+      var os = secOffers(id).slice().sort(function (a, b) { return (isLive(b) - isLive(a)) || (b.save_pct - a.save_pct); });
+      for (var i = 0; i < os.length; i++) {
+        var cands = os[i].cut ? [os[i]] : (os[i].comps || []).filter(function (c) { return c.cut; });
+        for (var j = 0; j < cands.length; j++) { var c = cands[j]; if (c.ar <= 1.05 && !used[c.cut]) { used[c.cut] = used['s:' + id] = 1; out.push(c); return; } }
+      }
+    });
+    return out;
+  }
+  var SLOTS = [[50, 74, 6], [27, 56, 5], [73, 59, 5], [11, 42, 4], [89, 44, 4]];
+  function coverArt() {
+    return '<div class="ntm-cv-art" aria-hidden="true"><i class="ntm-cv-disc"></i><i class="ntm-cv-pod"></i>' + coverPicks().map(function (c, i) {
+      var s = SLOTS[i]; return '<img class="ntm-cv-p" src="' + esc(i ? (c.cut_s || c.cut) : c.cut) + '" alt="" decoding="async"' + (i === 0 ? ' fetchpriority="high"' : '') + ' style="left:' + s[0] + '%;height:' + s[1] + '%;z-index:' + s[2] + '">';
+    }).join('') + '<span class="ntm-st ntm-st-cv"><span class="ntm-st-o">خصومات لحد</span><b><bdi>' + maxSave() + '%</bdi></b></span></div>';
+  }
+  function datesLine(p) { return p.k === 'soon' ? 'العروض من <bdi>' + dayMonth(ED.valid_from) + '</bdi> لحد <bdi>' + fullDate(ED.valid_to) + '</bdi>' : p.k === 'over' ? 'انتهت عروض هذا العدد' : 'العروض سارية لحد <bdi>' + fullDate(ED.valid_to) + '</bdi>'; }
+  function coverHTML(desk) {
+    var lines = SECS.slice(0, desk ? 4 : 3).map(function (s) { return '<button type="button" class="ntm-cvl" data-sec="' + s.id + '"><b>' + esc(s.head || s.title) + '</b><span>' + esc(s.title) + (FLOWMODE ? '' : ' · ص <bdi>' + pageNo(s) + '</bdi>') + '</span></button>'; }).join('');
+    return '<div class="' + (desk ? 'ntm-pg ' : '') + 'ntm-cv">' +
+      '<div class="ntm-cv-top"><img src="assets/logo-green-128.png" alt="" width="48" height="48"><span>العدد <bdi>' + esc(ISS.no) + '</bdi> · ' + esc(ISS.season) + '</span><span class="ntm-cv-url">natchostore.com</span></div>' +
+      '<h1 class="ntm-mast"><small>مجلة </small>ناتشو<span class="ntm-sr"> — ' + esc(ED.name) + '</span></h1>' +
+      '<div class="ntm-cv-iss" aria-hidden="true"><span>' + esc(ED.name) + '</span></div>' +
+      '<div class="ntm-cv-body"><div class="ntm-cv-txt"><p class="ntm-cv-theme">' + esc(ISS.theme).replace('… ', '… <br class="ntm-dbr">') + '</p><div class="ntm-cv-lines">' + lines + '</div></div>' + coverArt() + '</div>' +
+      '<div class="ntm-cv-foot">' + I.cal + '<span>' + datesLine(phase()) + '</span><span class="ntm-cv-vat">' + esc(ED.note) + '</span><span class="ntm-cv-hint">اضغط على أي منتج متاح يفتح صفحته في متجر ناتشو</span></div></div>';
+  }
+  function tocHTML(desk) {
+    var items = SECS.map(function (s) {
+      var os = secOffers(s.id), lv = os.filter(isLive).length, top = ordered(s)[0], m = secMax(s);
+      return '<button type="button" class="ntm-toc-i ntm-m-' + (s.mood || 'skin') + '" data-sec="' + s.id + '"><span class="ntm-tn" aria-hidden="true"><bdi>' + secNo(s) + '</bdi></span>' +
+        '<span class="ntm-tt"><small class="ntm-tk">' + esc(s.title) + '</small><b>' + esc(s.head || s.title) + '</b><small class="ntm-tm"><span class="ntm-tk2">' + esc(s.title) + ' · </span><bdi>' + nOffers(os.length) + '</bdi>' + (m ? ' · لحد <bdi>' + m + '%</bdi>' : '') + '</small>' +
+        (lv ? '<small class="ntm-avl ntm-avl-on">' + (lv === os.length ? 'كلها متاحة للطلب الآن' : lv === 1 ? 'عرض واحد متاح الآن' : '<bdi>' + lv + '</bdi> متاحة للطلب الآن') + '</small>' : '<small class="ntm-avl">قريبًا على المتجر</small>') + '</span>' +
+        '<span class="ntm-thumb" aria-hidden="true">' + (top ? fig(top, 200) : '') + '</span><span class="ntm-go" aria-hidden="true">ص <bdi>' + pageNo(s) + '</bdi></span></button>';
+    }).join('');
+    var note = '<aside class="ntm-note-ed" aria-label="كلمة العدد"><span class="ntm-kl2">كلمة العدد</span><p>' + esc(ISS.note) + '</p><span class="ntm-sign">— ' + esc(ISS.sign) + '</span></aside>';
+    return '<div class="' + (desk ? 'ntm-pg' : 'ntm-spg') + ' ntm-ed ntm-toc-pg">' + rh(null) + '<h2 class="ntm-toc-t">في هذا العدد</h2>' +
+      '<div class="ntm-toc-g"><div class="ntm-toc">' + items + '</div>' + (desk ? '<div class="ntm-toc-side">' + note + HOWTO + '</div>' : '') + '</div>' + (desk ? folio(2) : mfolio()) + '</div>';
+  }
+  function noteHTML() {   // phones: the editor's note gets its own page
+    return '<div class="ntm-spg ntm-ed ntm-toc-pg ntm-note-pg">' + rh(null) + '<span class="ntm-kl2">كلمة العدد</span><p class="ntm-pull">' + esc(ISS.theme) + '</p>' + factsHTML() +
+      '<div class="ntm-note-ed"><p>' + esc(ISS.note) + '</p><span class="ntm-sign">— ' + esc(ISS.sign) + '</span></div>' + HOWTO + mfolio() + '</div>';
+  }
+  function picksHTML(desk, n) {
+    var ps = picks();
+    return '<div class="' + (desk ? 'ntm-pg' : 'ntm-spg') + ' ntm-ed ntm-dark ntm-pk-pg">' + rh(null) + '<span class="ntm-kl2">قائمة العدد</span><h2 class="ntm-hl">أكبر <bdi>' + ps.length + '</bdi> خصومات في العدد</h2>' +
+      '<p class="ntm-dek">من الأكبر للأصغر — اضغط على المتاح منها يفتح صفحته في المتجر.</p><ol class="ntm-pk">' + ps.map(function (o, i) {
+        return '<li>' + openTag(o, 'ntm-pk-i', 'رقم ' + (i + 1) + ': ' + offerLabel(o)) + '<span class="ntm-pk-n" aria-hidden="true"><bdi>' + (i + 1) + '</bdi></span><span class="ntm-pk-f" aria-hidden="true">' + fig(o, 240) + '</span>' +
+          '<span class="ntm-pk-t" aria-hidden="true"><span class="ntm-nm">' + esc(o.title) + '</span><small>' + esc(secOf(o).title) + '</small>' + cue(o) + '</span>' + stamp(o) + closeTag(o) + '</li>';
+      }).join('') + '</ol>' +
+      (desk ? folio(n) : mfolio()) + '</div>';
+  }
+  function factsHTML() {
+    var n = OFFERS.filter(function (o) { return isLive(o) || CFG.pending !== 'hide'; }).length;
+    return '<ul class="ntm-facts" aria-label="العدد بالأرقام"><li><b><bdi>' + n + '</bdi></b><span>عرض</span></li><li><b><bdi>' + SECS.length + '</bdi></b><span>أقسام</span></li><li><b><bdi>' + maxSave() + '%</bdi></b><span>أكبر خصم</span></li></ul>';
+  }
+  function secRow() {
+    return '<div class="ntm-bks-r">' + SECS.map(function (s) { var top = ordered(s)[0];
+      return '<button type="button" class="ntm-bks ntm-m-' + (s.mood || 'skin') + '" data-sec="' + s.id + '" aria-label="' + esc(s.title) + '"><span class="ntm-thumb" aria-hidden="true">' + (top ? fig(top, 200) : '') + '</span><span aria-hidden="true">' + esc(s.title) + '</span></button>';
+    }).join('') + '</div>';
+  }
+  function backHTML(desk) {
+    return '<div class="' + (desk ? 'ntm-pg ' : '') + 'ntm-bk"><img src="assets/logo-green-256.png" alt="" width="120" height="120"><span class="ntm-bk-m" aria-hidden="true">ناتشو</span><h2>كل عروض العدد في مكان واحد</h2>' +
+      '<p>العروض من <bdi>' + dayMonth(ED.valid_from) + '</bdi> لحد <bdi>' + fullDate(ED.valid_to) + '</bdi> أو حتى نفاد الكمية. ' + esc(ED.note) + '.</p>' +
+      '<div class="ntm-bk-a">' +
+      '<a class="ntm-btn ntm-ghost" href="' + esc(withUtm(ED.store + '/', 'back_store')) + '" data-out="back_store">' + I.bag + 'تسوّق من natchostore.com</a></div>' +
+      secRow() + '<div class="ntm-bk-iss">مجلة ناتشو · العدد <bdi>' + esc(ISS.no) + '</bdi> · ' + esc(ISS.season) + '</div></div>';
+  }
+
   /* ---------- model of pages (designed edition pages) ---------- */
+  function secPlan(s) {
+    var os = ordered(s), n = os.length, allB = os.every(function (o) { return o.kind === 'bundle'; });
+    if (allB && n >= 2 && n <= 4) return [{ tpl: 'sets', items: os }];
+    if (n <= 5) return [{ tpl: 'opener', items: os }];
+    var out = [{ tpl: 'opener', items: os.slice(0, 4) }];
+    for (var i = 4; i < n; i += 6) out.push({ tpl: 'shelf', items: os.slice(i, i + 6) });
+    return out;
+  }
   function pagesModel() {
     return ED.pages.map(function (p) {
-      var s = p.section ? SECS.filter(function (x) { return x.id === p.section; })[0] : null;
-      return { n: p.n, type: p.type, sec: s, label: p.type === 'cover' ? 'الغلاف' : p.type === 'contents' ? 'الفهرس' : p.type === 'back' ? 'الخاتمة' : s.title };
+      p.label = p.type === 'cover' ? 'الغلاف' : p.type === 'contents' ? 'الفهرس' : p.type === 'picks' ? 'أكبر الخصومات' : p.type === 'back' ? 'الخاتمة' : p.sec.title;
+      return p;
     });
   }
 
   /* ================= shell ================= */
   function shell() {
+    app.innerHTML = '<main id="ntm-stage" class="ntm-stage ntm-flowstage" tabindex="-1" aria-label="مجلة ناتشو — ' + esc(ED.name) + '"></main><div class="ntm-sr" role="status" aria-live="polite" id="ntm-live"></div>';
+    app.removeAttribute('aria-busy');
+  }
+  function shellOld() {
     app.innerHTML =
       '<header class="ntm-top"><div class="ntm-bar">' +
         '<a class="ntm-brand" href="' + esc(withUtm(ED.store + '/', 'header_logo')) + '" data-out="header_logo"><img src="assets/logo-green-128.png" alt="ناتشو — الذهاب للمتجر" width="36" height="36">' +
@@ -176,47 +305,95 @@
     return Math.max(380, Math.round(h));
   }
 
-  /* ================= mobile pager ================= */
+  /* ================= scroll view (owner 12-08: plain vertical scroll like a printed flyer, no app chrome) ================= */
+  function flowSecHTML(s, cols) {
+    var os = ordered(s), alt = SECS.indexOf(s) % 2, rest = os.slice(1);
+    return '<div class="ntm-spg ntm-ed ntm-flow ntm-m-' + (s.mood || 'skin') + (alt ? ' ntm-op-big' : '') + '">' + rh(s) + opHead(s) +
+      '<div class="ntm-op-hero">' + (alt ? '<span class="ntm-wm" aria-hidden="true"><bdi>' + secNo(s) + '</bdi></span>' : '') + heroHTML(os[0], s, 560) + '</div>' +
+      (rest.length ? '<div class="ntm-shelf ntm-shelf-g" style="--ntm-gc:' + cols * 2 + '">' + rest.map(function (o, i) { return itemHTML(o, 320, '', place(i, rest.length, cols)); }).join('') + '</div>' : '') + '</div>';
+  }
+  function buildScroll() {
+    var stage = $('#ntm-stage'), W = stage.clientWidth || window.innerWidth, wide = WIDE_MQ.matches, model = pagesModel(), blocks = [];
+    FLOWMODE = !wide;
+    var wrap = el('div', 'ntm-flowwrap' + (wide ? ' ntm-flow-pages' : ''));
+    if (wide) {
+      document.documentElement.style.setProperty('--ntm-pw', Math.min(W - 48, 760) + 'px');
+      model.forEach(function (pg) { blocks.push({ pg: pg, html: pageHTML(pg, model.length) }); });
+    } else {
+      var cols = W >= 600 ? 3 : 2;
+      document.documentElement.style.setProperty('--ntm-ih', (W < 360 ? 196 : W >= 600 ? 250 : 224) + 'px');
+      model.forEach(function (pg) {
+        if (pg.type === 'section') { if (pg.first) blocks.push({ pg: pg, html: flowSecHTML(pg.sec, cols) }); return; }
+        blocks.push({ pg: pg, html: pg.type === 'cover' ? coverHTML(false) : pg.type === 'picks' ? picksHTML(false) : backHTML(false) });
+      });
+    }
+    blocks.forEach(function (b) {
+      var sc = el('section', 'ntm-screen ntm-fl ntm-fl-' + b.pg.type, b.html); sc.id = 'ntm-p' + b.pg.n; sc.setAttribute('aria-label', b.pg.label); b.el = sc; wrap.appendChild(sc);
+    });
+    stage.innerHTML = ''; stage.appendChild(wrap);
+    var io = null;
+    if ('IntersectionObserver' in window) {
+      io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (!e.isIntersecting) return; for (var k = 0; k < blocks.length; k++) if (blocks[k].el === e.target) seen(blocks[k].pg, k + 1, 'scroll', blocks[k].pg.label); }); }, { rootMargin: '-45% 0px -45% 0px' });
+      blocks.forEach(function (b) { io.observe(b.el); });
+    }
+    function go(i) { var b = blocks[Math.max(0, Math.min(blocks.length - 1, i))]; if (b) b.el.scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'start' }); }
+    return { kind: 'scroll', count: blocks.length, go: go, cur: function () { return 0; },
+      pageOf: function (n) { for (var k = 0; k < blocks.length; k++) if (blocks[k].pg.n === n || (blocks[k].pg.sec && blocks[k].pg.sec.nums.indexOf(n) > -1)) return k; return 0; },
+      offerScreen: function () { return -1; }, destroy: function () { io && io.disconnect(); } };
+  }
+
+  /* ================= (unused since 12-08) mobile pager: story screens ================= */
   var view = null;   // { kind, screens, go(i), cur(), destroy() }
+  function screenHTML(s) {
+    var sec = s.sec, alt = SECS.indexOf(sec) % 2, cls = 'ntm-spg ntm-ed ntm-m-' + (sec.mood || 'skin') + (alt ? ' ntm-op-big' : ''), gc = ' style="--ntm-gc:' + (s.cols * 2) + '"';
+    var items = function (list) { return list.map(function (o, i) { return itemHTML(o, 320, '', place(i, list.length, s.cols)); }).join(''); };
+    if (s.kind === 'opener') return '<div class="' + cls + ' ntm-sp-op">' + rh(sec) + opHead(sec) + '<div class="ntm-op-hero">' + (alt ? '<span class="ntm-wm" aria-hidden="true"><bdi>' + secNo(sec) + '</bdi></span>' : '') + heroHTML(s.hero, sec, 560) + '</div>' +
+      (s.items.length ? '<div class="ntm-shelf"' + gc + '>' + items(s.items) + '</div>' : '') + mfolio() + '</div>';
+    return '<div class="' + cls + ' ntm-sp-sh">' + rh(sec) + shHead(sec, s.part, s.parts) + '<div class="ntm-shelf ntm-shelf-g"' + gc + '>' + items(s.items) + '</div>' + mfolio() + '</div>';
+  }
   function buildPager() {
     var stage = $('#ntm-stage'), H = stageHeight(), W = stage.clientWidth || window.innerWidth;
-    var cols = W >= 600 ? 3 : 2, headH = W >= 600 ? 60 : 54, cardMin = W < 360 ? 160 : W >= 600 ? 200 : 168;
-    var rows = Math.max(1, Math.floor((H - 18 - headH - 30) / cardMin)), per = rows * cols, thumbW = W >= 600 ? 360 : 280;
-    var screens = [], model = pagesModel();
-    model.forEach(function (pg) {
-      if (pg.type === 'section') {
-        var os = secOffers(pg.sec.id), chunks = Math.max(1, Math.ceil(os.length / per)), size = Math.min(per, Math.ceil(os.length / chunks / cols) * cols);
-        for (var c = 0; c < chunks; c++) screens.push({ pg: pg, items: os.slice(c * size, (c + 1) * size), part: c + 1, parts: chunks });
-      } else screens.push({ pg: pg });
+    var cols = W >= 600 ? 3 : 2, itemH = W < 360 ? 164 : W >= 600 ? 236 : 198;
+    var inner = H - 18, headOp = W >= 600 ? 196 : W < 360 ? 170 : 182, headSh = W >= 600 ? 96 : 84, foH = 30, heroMin = W < 360 ? 186 : 200;
+    var cap = inner - headOp - foH - heroMin - 12 >= itemH ? cols : 0;
+    var rows = Math.max(1, Math.floor((inner - headSh - foH - 12) / itemH)), per = rows * cols;
+    var screens = [];
+    pagesModel().forEach(function (pg) {
+      if (pg.type !== 'section') { screens.push({ pg: pg, kind: pg.type }); if (pg.type === 'contents' && ISS.note) screens.push({ pg: pg, kind: 'note' }); return; }
+      if (!pg.first) return;
+      var s = pg.sec, os = ordered(s), rest = os.slice(1);
+      var ex = rest.length <= cap ? rest.length : 0;   // opener = hero (+ the whole section when it fits); shelves are then filled evenly
+      screens.push({ pg: pg, kind: 'opener', sec: s, hero: os[0], items: rest.slice(0, ex), cols: cols });
+      rest = rest.slice(ex);
+      var chunks = Math.ceil(rest.length / per), size = chunks ? Math.ceil(rest.length / chunks) : 0;
+      for (var c = 0; c < chunks; c++) screens.push({ pg: pg, kind: 'shelf', sec: s, items: rest.slice(c * size, (c + 1) * size), part: c + 1, parts: chunks, cols: cols });
     });
+    MOBNO = {}; screens.forEach(function (s, i) { if (s.kind === 'opener' && !MOBNO[s.sec.id]) MOBNO[s.sec.id] = i + 1; });
+    document.documentElement.style.setProperty('--ntm-ih', itemH + 'px');
     var pager = el('div', 'ntm-pager'); pager.setAttribute('dir', 'rtl');
     screens.forEach(function (s, i) {
       var sc = el('section', 'ntm-screen'); sc.id = 'ntm-s' + i; sc.setAttribute('aria-roledescription', 'صفحة');
-      sc.setAttribute('aria-label', s.pg.label + (s.parts > 1 ? ' (' + s.part + ' من ' + s.parts + ')' : '') + ' — صفحة ' + (i + 1) + ' من ' + screens.length);
-      if (s.pg.type === 'cover') sc.innerHTML = coverScreen(thumbW);
-      else if (s.pg.type === 'contents') sc.innerHTML = '<div class="ntm-sheetpg"><div class="ntm-sh"><div><h2>في هذا العدد</h2><p>' + nOffers(visibleCount()) + ' في ' + (SECS.length === 1 ? 'قسم واحد' : SECS.length === 2 ? 'قسمين' : SECS.length + ' أقسام') + ' — اختار القسم اللي يهمك</p></div><img src="assets/logo-green-128.png" alt="" width="36" height="36" class="ntm-shlogo"></div><div class="ntm-toc">' + tocItems(120) + HOWTO + '</div></div>';
-      else if (s.pg.type === 'back') sc.innerHTML = backScreen();
-      else {
-        var rowsHere = Math.max(1, Math.ceil(s.items.length / cols));
-        sc.innerHTML = '<div class="ntm-sheetpg"><div class="ntm-sh"><div><h2>' + esc(s.pg.sec.title) + (s.parts > 1 ? ' <small style="font-size:.7em;opacity:.85">(' + s.part + '/' + s.parts + ')</small>' : '') + '</h2><p>' + esc(s.pg.sec.sub) + '</p></div>' +
-          '<img src="assets/logo-green-128.png" alt="" width="36" height="36" class="ntm-shlogo"></div><div class="ntm-grid" style="--ntm-cols:' + cols + ';--ntm-rows:' + rowsHere + '">' +
-          s.items.map(function (o) { return cardHTML(o, thumbW); }).join('') + '</div><div class="ntm-vat">' + esc(ED.note) + ' · natchostore.com</div></div>';
-      }
+      var lbl = s.kind === 'note' ? 'كلمة العدد' : s.pg.label + (s.kind === 'shelf' ? ' (' + (s.part + 1) + '/' + (s.parts + 1) + ')' : s.kind === 'opener' && screens[i + 1] && screens[i + 1].kind === 'shelf' ? ' (1/' + (screens[i + 1].parts + 1) + ')' : '');
+      s.label = lbl;
+      sc.setAttribute('aria-label', lbl + ' — صفحة ' + (i + 1) + ' من ' + screens.length);
+      sc.innerHTML = s.kind === 'cover' ? coverHTML(false) : s.kind === 'contents' ? tocHTML(false) : s.kind === 'note' ? noteHTML() : s.kind === 'picks' ? picksHTML(false) : s.kind === 'back' ? backHTML(false) : screenHTML(s);
       if (i > 0) sc.classList.add('ntm-away');
       pager.appendChild(sc);
     });
     stage.innerHTML = ''; stage.appendChild(pager);
+    function moreCue() { $$('.ntm-spg', pager).forEach(function (p) { var m = p.scrollTop + p.clientHeight < p.scrollHeight - 8; p.classList.toggle('ntm-more', m);
+      if (!p._ntmMore) { p._ntmMore = 1; p.addEventListener('scroll', function () { p.classList.toggle('ntm-more', p.scrollTop + p.clientHeight < p.scrollHeight - 8); }, { passive: true }); } }); }
+    requestAnimationFrame(moreCue); try { document.fonts.ready.then(moreCue); } catch (e) {}
     var cur = 0, raf = 0;
     function idx() { return Math.max(0, Math.min(screens.length - 1, Math.round(Math.abs(pager.scrollLeft) / (pager.clientWidth || 1)))); }
     function onScroll() { cancelAnimationFrame(raf); raf = requestAnimationFrame(function () { var i = idx(); if (i !== cur) { cur = i; changed('swipe'); } }); }
     pager.addEventListener('scroll', onScroll, { passive: true });
     function changed(via) {
-      $$('.ntm-screen', pager).forEach(function (n, k) { n.classList.toggle('ntm-away', k !== cur); n.toggleAttribute('inert', Math.abs(k - cur) > 0 && false); });
-      var s = screens[cur]; setPos(cur + 1, screens.length, s.pg); seen(s.pg, cur + 1, via);
+      $$('.ntm-screen', pager).forEach(function (n, k) { n.classList.toggle('ntm-away', k !== cur); });
+      var s = screens[cur]; setPos(cur + 1, screens.length, s.pg, s.label); seen(s.pg, cur + 1, via, s.label);
     }
     function go(i, via) {
       i = Math.max(0, Math.min(screens.length - 1, i));
-      var target = pager.children[i];
       // RTL scroll offsets are negative in current engines: i-th screen sits at -(i * width)
       pager.scrollTo({ left: -i * pager.clientWidth, behavior: RM ? 'auto' : 'smooth' });
       setTimeout(function () { if (idx() !== i) pager.scrollLeft = -i * pager.clientWidth; }, RM ? 30 : 600);
@@ -227,45 +404,26 @@
     try { if (!RM && !sessionStorage.getItem('ntm_hint')) { sessionStorage.setItem('ntm_hint', '1');
       setTimeout(function () { if (cur !== 0 || !pager.animate) return; pager.firstChild.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(28px)' }, { transform: 'translateX(0)' }], { duration: 700, easing: 'ease-in-out' }); }, 1400); } } catch (e) {}
     return { kind: 'pager', count: screens.length, go: go, cur: function () { return cur; },
-      pageOf: function (n) { for (var k = 0; k < screens.length; k++) if (screens[k].pg.n === n) return k; return 0; },
-      offerScreen: function (id) { for (var k = 0; k < screens.length; k++) if ((screens[k].items || []).some(function (o) { return o.id === id; })) return k; return -1; },
+      pageOf: function (n) { for (var k = 0; k < screens.length; k++) if (screens[k].pg.n === n || (screens[k].sec && screens[k].sec.nums.indexOf(n) > -1)) return k; return 0; },
+      offerScreen: function (id) { for (var k = 0; k < screens.length; k++) if ((screens[k].hero && screens[k].hero.id === id) || (screens[k].items || []).some(function (o) { return o.id === id; })) return k; return -1; },
       destroy: function () { pager.removeEventListener('scroll', onScroll); } };
-  }
-  function coverScreen(w) {
-    var p = phase();
-    return '<div class="ntm-cover"><img class="ntm-logo" src="assets/logo-green-128.png" alt="ناتشو" width="64" height="64"><div class="ntm-k">مجلة ناتشو</div>' +
-      '<h1>' + esc(ED.name).replace(' العام', ' <br>العام') + '</h1><span class="ntm-pill">خصومات لحد <bdi>' + maxSave() + '%</bdi></span>' +
-      '<div class="ntm-dates">' + I.cal + '<span>' + (p.k === 'soon' ? 'العروض من <bdi>' + dayMonth(ED.valid_from) + '</bdi> لحد <bdi>' + fullDate(ED.valid_to) + '</bdi>' : p.k === 'over' ? 'انتهت عروض هذا العدد' : 'العروض سارية لحد <bdi>' + fullDate(ED.valid_to) + '</bdi>') + '</span></div>' +
-      '<div class="ntm-tiles" aria-hidden="true">' + coverTiles(w) + '</div>' +
-      '<button type="button" class="ntm-start" data-a="start">' + I.book + 'تصفّح المجلة' + I.left + '</button>' +
-      '<div class="ntm-site"><span>' + esc(ED.note) + '</span><b>natchostore.com</b></div></div>';
-  }
-  function backScreen() {
-    return '<div class="ntm-back"><img src="assets/logo-green-128.png" alt="" width="84" height="84"><h2>كل العروض في مكان واحد</h2>' +
-      '<p>' + esc(ED.note) + '. العروض من <bdi>' + dayMonth(ED.valid_from) + '</bdi> لحد <bdi>' + fullDate(ED.valid_to) + '</bdi> أو حتى نفاد الكمية.</p>' +
-      '<button type="button" class="ntm-btn ntm-pri" data-a="all2">' + I.grid + 'شوف كل العروض</button>' +
-      '<a class="ntm-btn" href="' + esc(withUtm(ED.store + '/', 'back_store')) + '" data-out="back_store">' + I.bag + 'تسوّق من natchostore.com</a></div>';
   }
 
   /* ================= wide screens: flipbook ================= */
   function pageHTML(pg, total) {
-    var foot = '<div class="ntm-pg-f"><span>' + esc(ED.note) + ' · <b>natchostore.com</b></span><span class="ntm-pgn">صفحة <bdi>' + pg.n + '</bdi> من <bdi>' + total + '</bdi></span></div>';
-    if (pg.type === 'cover') {
-      var p = phase();
-      return '<div class="ntm-pg ntm-pg-cover"><img class="ntm-logo" src="assets/logo-green-256.png" alt="ناتشو"><div class="ntm-k">مجلة ناتشو</div><h1>' + esc(ED.name).replace(' العام', ' <br>العام') + '</h1>' +
-        '<span class="ntm-pill">خصومات لحد <bdi>' + maxSave() + '%</bdi></span><div class="ntm-dates">' + I.cal + (p.k === 'soon' ? 'العروض من <bdi>' + dayMonth(ED.valid_from) + '</bdi> لحد <bdi>' + fullDate(ED.valid_to) + '</bdi>' : 'العروض سارية لحد <bdi>' + fullDate(ED.valid_to) + '</bdi>') + '</div>' +
-        '<div class="ntm-tiles" aria-hidden="true">' + coverTiles(400) + '</div><div class="ntm-site"><span>' + esc(ED.note) + '</span><b>natchostore.com</b></div></div>';
-    }
-    if (pg.type === 'contents') return '<div class="ntm-pg ntm-pg-toc"><div class="ntm-pg-h"><div><h2>في هذا العدد</h2><p>اختار القسم اللي يهمك</p></div><img src="assets/logo-green-128.png" alt=""></div><div class="ntm-toc">' + tocItems(200) + HOWTO + '</div>' + foot + '</div>';
-    if (pg.type === 'back') return '<div class="ntm-pg ntm-pg-back"><img src="assets/logo-green-256.png" alt=""><h2>كل العروض في مكان واحد</h2><p>' + esc(ED.note) + '. العروض من <bdi>' + dayMonth(ED.valid_from) + '</bdi> لحد <bdi>' + fullDate(ED.valid_to) + '</bdi> أو حتى نفاد الكمية.</p>' +
-      '<button type="button" class="ntm-btn ntm-pri" data-a="all2">' + I.grid + 'شوف كل العروض</button><a class="ntm-btn" href="' + esc(withUtm(ED.store + '/', 'back_store')) + '" data-out="back_store">' + I.bag + 'تسوّق من natchostore.com</a></div>';
-    var os = secOffers(pg.sec.id), n = os.length;
-    var L = { 1: [1, 1, 4.4, 9.6], 2: [1, 2, 3.8, 8.4], 3: [2, 2, 3.2, 6.6], 4: [2, 2, 3.2, 6.6], 5: [2, 3, 2.7, 5.4], 6: [2, 3, 2.7, 5.4], 7: [3, 3, 2.5, 4.8], 8: [3, 3, 2.5, 4.8], 9: [3, 3, 2.5, 4.8] }[Math.min(9, Math.max(1, n))];
-    return '<div class="ntm-pg"><div class="ntm-pg-h"><div><h2>' + esc(pg.sec.title) + '</h2><p>' + esc(pg.sec.sub) + '</p></div><img src="assets/logo-green-128.png" alt=""></div>' +
-      '<div class="ntm-pg-g" style="grid-template-columns:repeat(' + L[0] + ',minmax(0,1fr));grid-template-rows:repeat(' + L[1] + ',minmax(0,1fr));--ntm-nm:' + L[2] + 'em;--ntm-np:' + L[3] + 'em">' +
-      os.map(function (o) { return cardHTML(o, 420); }).join('') + '</div>' + foot + '</div>';
+    if (pg.type === 'cover') return coverHTML(true);
+    if (pg.type === 'contents') return tocHTML(true);
+    if (pg.type === 'picks') return picksHTML(true, pg.n);
+    if (pg.type === 'back') return backHTML(true);
+    var s = pg.sec, n = pg.n, items = pg.items, cls = 'ntm-pg ntm-ed ntm-m-' + (s.mood || 'skin') + (n % 2 ? ' ntm-odd' : ' ntm-even') + (SECS.indexOf(s) % 2 ? ' ntm-op-big' : '');
+    var grid = function (list, cols, w, extra) { return list.map(function (o, i) { return itemHTML(o, w, extra, place(i, list.length, cols)); }).join(''); };
+    if (pg.tpl === 'opener') return '<div class="' + cls + ' ntm-pg-op">' + rh(s) + opHead(s) + '<div class="ntm-op-hero">' + heroHTML(items[0], s, 640) + '</div>' +
+      (items.length > 1 ? '<div class="ntm-shelf ntm-shelf-row">' + items.slice(1).map(function (o) { return itemHTML(o, 360); }).join('') + '</div>' : '') + folio(n) + '</div>';
+    if (pg.tpl === 'sets') return '<div class="' + cls + ' ntm-pg-sets">' + rh(s) + opHead(s) + '<div class="ntm-sets">' + grid(items, 2, 360, 'ntm-panel') + '</div>' + folio(n) + '</div>';
+    return '<div class="' + cls + ' ntm-pg-sh">' + rh(s) + shHead(s, 1, 1) + '<p class="ntm-dek ntm-dek-s">' + dekHTML(s) + '</p><div class="ntm-shelf ntm-shelf-g">' + grid(items, 3, 420) + '</div>' + folio(n) + '</div>';
   }
   function buildFlip() {
+    MOBNO = null;
     var stage = $('#ntm-stage'), H = stageHeight(), model = pagesModel(), N = model.length;
     var avail = Math.min(stage.clientWidth || window.innerWidth, 1500) - 2 * 52 - 60;
     var ph = Math.min(H - 40, 1000), pw = Math.round(ph / 1.25);
@@ -302,7 +460,7 @@
     $('[data-a="dnext"]', stage).onclick = function () { if (flip) flip.flipPrev(); else go(spreadOf(cur).pop() + 1, 'arrow'); track('magazine_nav', { via: 'arrow', dir: 'next' }); };
     $('[data-a="dprev"]', stage).onclick = function () { if (flip) flip.flipNext(); else go(spreadOf(cur)[0] - 1, 'arrow'); track('magazine_nav', { via: 'arrow', dir: 'prev' }); };
     var api = { kind: 'flip', count: N, go: go, cur: function () { return cur; }, pageOf: function (n) { return n - 1; },
-      offerScreen: function (id) { var o = BYID[id]; return o ? secOf(o).page - 1 : -1; }, destroy: function () { try { flip && flip.destroy(); } catch (e) {} } };
+      offerScreen: function (id) { for (var k = 0; k < N; k++) if ((model[k].items || []).some(function (o) { return o.id === id; })) return k; return -1; }, destroy: function () { try { flip && flip.destroy(); } catch (e) {} } };
     loadFlipLib().then(function () {
       if (!window.St || !window.St.PageFlip) throw new Error('no lib');
       flip = new St.PageFlip(book, { width: pw, height: ph, size: 'fixed', showCover: true, usePortrait: false, mobileScrollSupport: false, maxShadowOpacity: .35,
@@ -322,10 +480,10 @@
 
   /* ================= shared navigation ================= */
   var seenSet = {};
-  function seen(pg, idx, via) { var key = (view ? view.kind : '') + idx; if (seenSet[key]) return; seenSet[key] = 1; track('magazine_page_view', { magazine_page: idx, magazine_page_label: pg.label, magazine_section: pg.sec ? pg.sec.id : pg.type, via: via }); }
-  function setPos(label, total, pg) {
+  function seen(pg, idx, via, lbl) { var key = (view ? view.kind : '') + idx; if (seenSet[key]) return; seenSet[key] = 1; track('magazine_page_view', { magazine_page: idx, magazine_page_label: lbl || pg.label, magazine_section: pg.sec ? pg.sec.id : pg.type, via: via }); }
+  function setPos(label, total, pg, lbl) {
     var pos = $('.ntm-pos', app);
-    if (pos) pos.innerHTML = '<b>' + esc(pg.label) + '</b> · <bdi>' + label + '</bdi> / <bdi>' + total + '</bdi><div class="ntm-dots" aria-hidden="true">' +
+    if (pos) pos.innerHTML = '<b>' + esc(lbl || pg.label) + '</b> · <bdi>' + label + '</bdi> / <bdi>' + total + '</bdi><div class="ntm-dots" aria-hidden="true">' +
       Array.apply(null, Array(Math.min(total, 14))).map(function (_, k) { return '<span' + (k + 1 === +String(label).split('–')[0] ? ' class="ntm-on"' : '') + '></span>'; }).join('') + '</div>';
     $$('.ntm-tab', $('.ntm-tabs', app)).forEach(function (t) {
       var on = t.getAttribute('data-sec') === (pg.sec ? pg.sec.id : pg.type);
@@ -345,9 +503,13 @@
     view.go(view.pageOf(n), via); track('magazine_nav', { via: via, target: id }); announce('انتقلت إلى ' + (pagesModel()[n - 1] || {}).label);
   }
   function bindPages(root) {
+    if (root._ntmBound) return; root._ntmBound = 1;
     root.addEventListener('click', function (e) {
-      var c = e.target.closest('[data-offer]'); if (c) { openSheet(BYID[c.getAttribute('data-offer')], c); return; }
-      var s = e.target.closest('[data-sec]'); if (s && s.classList.contains('ntm-toc-i')) { goSection(s.getAttribute('data-sec'), 'toc'); return; }
+      var c = e.target.closest('a[data-offer]');
+      if (c) { var o = BYID[c.getAttribute('data-offer')];
+        if (o) { track('magazine_product_click', { offer_id: o.id, link_url: o.url, item_id: gaItem(o).item_id }); track('select_item', { ecommerce: { item_list_id: ED.id, item_list_name: ED.name, items: [gaItem(o)] } }); }
+        if (FRAMED) { e.preventDefault(); leave(c.href); } return; }
+      var s = e.target.closest('[data-sec]'); if (s && (s.classList.contains('ntm-toc-i') || s.classList.contains('ntm-cvl') || s.classList.contains('ntm-bks'))) { goSection(s.getAttribute('data-sec'), 'toc'); return; }
       var a = e.target.closest('[data-a]');
       if (a && a.getAttribute('data-a') === 'start') { view.go(1, 'start'); track('magazine_start_click', {}); }
       if (a && a.getAttribute('data-a') === 'all2') openDrawer(a);
@@ -357,9 +519,9 @@
 
   function render() {
     if (view) view.destroy();
-    var keep = view ? currentPageN() : 1;
-    view = WIDE_MQ.matches ? buildFlip() : buildPager();
-    if (view.kind === 'pager') bindPages($('#ntm-stage'));
+    var keep = 1;
+    view = buildScroll();
+    bindPages($('#ntm-stage'));
     if (keep > 1) view.go(view.pageOf(keep), 'resize');
   }
   function currentPageN() { try { return pagesModel()[view.kind === 'flip' ? view.cur() : 0].n; } catch (e) { return 1; } }
@@ -385,7 +547,7 @@
     if (p.k === 'soon') note = '<div class="ntm-note">' + I.info + ' سعر العرض يبدأ <bdi>' + dayMonth(ED.valid_from) + '</bdi>. قبل كده السعر في المتجر ممكن يكون مختلف — السعر النهائي هو اللي يظهر في صفحة المنتج.</div>';
     else if (p.k === 'over') note = '<div class="ntm-note">' + I.info + ' العرض انتهى. تقدر تشوف السعر الحالي في صفحة المنتج.</div>';
     sheetEl.innerHTML = '<div class="ntm-grab" aria-hidden="true"></div><button type="button" class="ntm-btn ntm-icon ntm-sheet-x" data-a="close" aria-label="إغلاق">' + I.x + '</button>' +
-      '<div class="ntm-sheet-b"><div class="ntm-sheet-img">' + (o.save_pct >= 5 ? '<span class="ntm-badge">خصم <bdi>' + o.save_pct + '%</bdi></span>' : '') + photo(o, (WIDE_MQ.matches ? 420 : window.innerWidth >= 600 ? 360 : 280), true) + '</div><div>' +
+      '<div class="ntm-sheet-b"><div class="ntm-sheet-img ntm-m-' + (s.mood || 'skin') + '">' + (o.save_pct >= 5 ? '<span class="ntm-badge">خصم <bdi>' + o.save_pct + '%</bdi></span>' : '') + fig(o, 700, true) + '</div><div>' +
       '<div class="ntm-sheet-sec">' + esc(s.title) + (o.kind === 'bundle' ? ' · باقة' : '') + '</div><h2 id="ntm-sheet-t">' + esc(o.title) + '</h2>' + priceHTML(o) +
       (o.save_amt > 0 ? '<div style="margin-top:8px"><span class="ntm-save">وفّر <bdi>' + sar(o.save_amt) + '</bdi> ر.س · خصم <bdi>' + o.save_pct + '%</bdi></span></div>' : '') +
       '<div class="ntm-live-price"></div>' +
@@ -395,7 +557,7 @@
       '<div class="ntm-sheet-a"><a class="ntm-cta" href="' + esc(url) + '" data-cta="' + o.id + '">' + I.bag + (p.k === 'over' ? 'شوف المنتج في ناتشو' : 'اطلبه من ناتشو') + '</a>' +
       '<button type="button" class="ntm-btn ntm-icon" data-a="sshare" aria-label="مشاركة العرض">' + I.share + '</button></div>';
     document.body.appendChild(scrim); document.body.appendChild(sheetEl);
-    if (o.img) { var big = new Image(), tgt = $('.ntm-sheet-img img', sheetEl); big.onload = function () { if (tgt) tgt.src = big.src; }; big.src = img(o.img, 700); }
+    if (o.img && !o.cut) { var big = new Image(), tgt = $('.ntm-sheet-img img', sheetEl); big.onload = function () { if (tgt) tgt.src = big.src; }; big.src = img(o.img, 700); }
     document.body.style.overflow = 'hidden'; app.setAttribute('aria-hidden', 'true'); app.inert = true;
     requestAnimationFrame(function () { scrim.classList.add('ntm-open'); sheetEl.classList.add('ntm-open'); });
     setTimeout(function () { var x = $('[data-a="close"]', sheetEl); x && x.focus({ preventScroll: true }); }, 60);
@@ -510,7 +672,7 @@
   function prev() { if (view.kind === 'flip') $('[data-a="dprev"]').click(); else { view.go(view.cur() - 1, 'arrow'); track('magazine_nav', { via: 'arrow', dir: 'prev' }); } }
   function deepLink() {
     var h = location.hash.replace('#', '');
-    if (BYID[h]) { var k = view.offerScreen(h); if (k > -1) view.go(k, 'deeplink'); setTimeout(function () { openSheet(BYID[h], null); }, 450); }
+    if (BYID[h]) { var t = $('[data-offer="' + h + '"]'); if (t) setTimeout(function () { t.scrollIntoView({ block: 'center' }); t.classList.add('ntm-flash'); }, 300); }
     else if (/^p\d+$/.test(h)) view.go(view.pageOf(+h.slice(1)), 'deeplink');
   }
   function start(d) {
@@ -518,12 +680,16 @@
     OFFERS.forEach(function (o) { BYID[o.id] = o; });
     // Sections with nothing to show (pending offers hidden) drop out; pages are renumbered from the data.
     SECS = SECS.filter(function (s) { return secOffers(s.id).length > 0; });
-    var pgs = [{ n: 1, type: 'cover' }, { n: 2, type: 'contents' }];
-    SECS.forEach(function (s) { pgs.push({ n: pgs.length + 1, type: 'section', section: s.id }); s.page = pgs.length; });
+    ISS = d.issue || { no: '01', season: '', theme: d.name, note: '', sign: 'فريق ناتشو' };
+    var pgs = [{ n: 1, type: 'cover' }];
+    SECS.forEach(function (s) {
+      secPlan(s).forEach(function (p, k) { p.n = pgs.length + 1; p.type = 'section'; p.section = s.id; p.sec = s; p.first = k === 0; pgs.push(p); if (!k) s.page = p.n; });
+      s.nums = pgs.filter(function (p) { return p.sec === s; }).map(function (p) { return p.n; });
+    });
+    if (picks().length >= 3) pgs.push({ n: pgs.length + 1, type: 'picks' });
     pgs.push({ n: pgs.length + 1, type: 'back' }); ED.pages = pgs;
     document.title = 'مجلة ناتشو | ' + d.name;
-    shell(); tabs(); render(); keys();
-    $('[data-a="prev"]', app).onclick = prev; $('[data-a="next"]', app).onclick = next;
+    shell(); render();
     var rt = 0, lastW = window.innerWidth, lastWide = WIDE_MQ.matches;
     window.addEventListener('resize', function () {
       clearTimeout(rt); rt = setTimeout(function () {
