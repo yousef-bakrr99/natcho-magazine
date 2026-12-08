@@ -135,7 +135,7 @@
   function place(i, n, cols) { var r = n % cols; return r && i === n - r ? ' style="grid-column:' + (cols - r + 1) + ' / span 2"' : ''; }
   function itemHTML(o, w, cls, st) {
     return openTag(o, 'ntm-it' + (cls ? ' ' + cls : ''), null, st) +
-      '<span class="ntm-it-f" aria-hidden="true">' + fig(o, w) + stamp(o) + (/ntm-panel/.test(cls || '') ? kindTag(o) : '') + '</span>' +
+      '<span class="ntm-it-f" aria-hidden="true">' + fig(o, w) + stamp(o) + kindTag(o) + '</span>' +
       '<span class="ntm-it-t" aria-hidden="true"><span class="ntm-nm">' + esc(o.title) + '</span>' + cue(o) + '</span>' + closeTag(o);
   }
   function ordered(s) {

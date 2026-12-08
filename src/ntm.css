@@ -922,3 +922,20 @@ button.ntm-card:active { transform: scale(.97); }
 /* «قريبًا على المتجر»: a quiet tag, not a grey sentence */
 .ntm-ed .ntm-it .ntm-cue-soon, .ntm-ed .ntm-hero .ntm-cue-soon { font-size: 12px; background: rgba(0, 0, 0, .055); padding: 1px 9px; border-radius: 999px; margin-top: 4px; }
 .ntm-pg .ntm-it .ntm-cue-soon, .ntm-pg .ntm-hero .ntm-cue-soon { font-size: 2.3em; padding: .05em .7em; }
+
+/* d10 — owner 12-08: «السعر يبقى عليه عادي بس ميغطيش المنتج»: the disc keeps the top corner, the product gives it room */
+.ntm-screen .ntm-flow .ntm-it .ntm-fig { padding-block-start: 27%; padding-inline-end: 12%; }
+.ntm-pg .ntm-it .ntm-fig { padding-block-start: 6%; padding-inline-end: 22%; }
+.ntm-screen .ntm-flow .ntm-it .ntm-st { top: -6px; bottom: auto; inset-inline-end: -6px; font-size: 13px; }
+.ntm-screen .ntm-flow .ntm-orph .ntm-st { inset-inline-end: 14%; }
+.ntm-screen .ntm-flow .ntm-it .ntm-st small, .ntm-screen .ntm-flow .ntm-it .ntm-st em { font-size: .87em; }
+.ntm-pg .ntm-it .ntm-st { font-size: 2.95em; top: -.2em; inset-inline-end: -.3em; }
+.ntm-screen .ntm-flow .ntm-it .ntm-st { padding-bottom: .78em; } .ntm-screen .ntm-flow .ntm-it .ntm-st b { font-size: 1.4em; } .ntm-screen .ntm-flow .ntm-it .ntm-st em { bottom: -.5em; }
+/* owner 12-08: no circle — a bold green «+» that clearly says "these come together", plus a «باقة» tag on every bundle */
+.ntm-plus { display: flex; align-items: center; justify-content: center; width: auto; height: auto; border-radius: 0; background: none; box-shadow: none;
+  color: var(--ntm-g700); font-weight: 900; line-height: 1; z-index: 20; -webkit-text-stroke: .1em #fff; paint-order: stroke fill;
+  text-shadow: 0 .06em .18em rgba(1, 50, 22, .25); }
+.ntm-spg .ntm-plus { font-size: 30px; }
+.ntm-pg .ntm-plus { font-size: 5.6em; }
+.ntm-ed .ntm-it .ntm-kind { top: auto; bottom: .5em; inset-inline-start: .3em; z-index: 21; }
+.ntm-screen .ntm-flow .ntm-it .ntm-kind { font-size: 11.5px; }
