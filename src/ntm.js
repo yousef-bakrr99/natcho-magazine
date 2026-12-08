@@ -350,7 +350,7 @@
     function go(i, via) { i = Math.max(0, Math.min(N - 1, i)); if (flip) { flip.turnToPage(i); } cur = i; sync(via || 'nav'); }
     var api = { kind: 'book', count: N, go: go, cur: function () { return cur; },
       next: function () { if (flip && cur < N - 1) flip.flipNext('bottom'); }, prev: function () { if (flip && cur > 0) flip.flipPrev('bottom'); },
-      half: function (x) { return x < W / 2 ? 'next' : 'prev'; }, _f: function () { return flip; },
+      half: null, _f: function () { return flip; },
       pageOf: function (n) { for (var k = 0; k < N; k++) if (screens[k].pg.n === n || (screens[k].sec && screens[k].sec.nums.indexOf(n) > -1)) return k; return 0; },
       offerScreen: function (id) { for (var k = 0; k < N; k++) if ((screens[k].hero && screens[k].hero.id === id) || (screens[k].items || []).some(function (o) { return o.id === id; })) return k; return -1; },
       destroy: function () { try { flip && flip.destroy(); } catch (e) {} } };
@@ -361,40 +361,51 @@
       flip.loadFromHTML($$('.ntm-flippage', book));
       flip.on('flip', function (e) { cur = e.data; sync('flip'); });
       book.classList.add('ntm-ready'); sync('open');
-      dragTurn(book, W, flip, function () { return cur; }, N);
+      dragTurn(book, flip, { mirror: true, W: W, pageW: W, canGo: function (d) { return d > 0 ? cur < N - 1 : cur > 0; } });
     }).catch(function () { render('scroll'); });
     return api;
   }
-  // The finger drags the page. Screen x is mirrored into the library's coordinates; the drag starts from the edge the
-  // finger is moving away from, so the fold follows the finger. Vertical moves and taps (product links) are left alone.
-  function dragTurn(book, W, flip, curFn, N) {
-    var t0 = null, dragging = false, dir = 0, x0 = 0, last = null;
-    function lib(dx, y) { return { x: x0 - dx, y: y }; }
-    book.addEventListener('touchstart', function (e) {
-      if (e.touches.length !== 1 || (flip.getState && flip.getState() !== 'read')) { t0 = null; return; }
-      var r = book.getBoundingClientRect(), t = e.touches[0]; t0 = { x: t.clientX, y: t.clientY, top: r.top, at: Date.now() }; dragging = false; last = null;
-    }, { passive: true });
-    book.addEventListener('touchmove', function (e) {
-      if (!t0) return; var t = e.touches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y;
+  // Pages turn only by dragging (owner 12-08), with a finger or the mouse, starting anywhere — products included.
+  // The drag starts from the edge the hand moves away from, so the fold follows the hand: moving right turns forward
+  // (RTL). mirror: the phone book is mirrored on screen (.ntm-bookwrap-rtl), so screen x runs backwards in the library.
+  // A plain tap/click never turns a page: it reaches the product link. A drag never opens a link (bindPages guard).
+  function dragTurn(book, flip, opt) {
+    var t0 = null, dragging = false, dir = 0, x0 = 0, last = null, W = opt.W;
+    function down(cx, cy) {
+      if (flip.getState && flip.getState() !== 'read') { t0 = null; return; }
+      var r = book.getBoundingClientRect(); t0 = { x: cx, y: cy, top: r.top, at: Date.now() }; dragging = false; last = null;
+    }
+    function lib(dx, y) { return { x: opt.mirror ? x0 - dx : x0 + dx, y: y }; }
+    function move(cx, cy, e) {
+      if (!t0) return; var dx = cx - t0.x, dy = cy - t0.y;
       if (!dragging) {
         if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.2) { if (Math.abs(dy) > 14) t0 = null; return; }
-        dir = dx > 0 ? 1 : -1;                                             // +1 forward (finger to the right)
-        if ((dir > 0 && curFn() >= N - 1) || (dir < 0 && curFn() <= 0)) { t0 = null; return; }
-        x0 = dir > 0 ? W - 2 : 2; dragging = true; root_tap_block = Date.now();
+        dir = dx > 0 ? 1 : -1;                                             // +1 forward
+        if (!opt.canGo(dir)) { t0 = null; return; }
+        if (opt.mirror) x0 = dir > 0 ? W - 2 : 2;
+        else { var R = flip.getRender().getRect(); W = R.width; x0 = dir > 0 ? R.left + 2 : R.left + R.width - 2; }   // spreads sit centred in the frame
+        dragging = true; root_tap_block = Date.now();
         flip.startUserTouch({ x: x0, y: t0.y - t0.top });
       }
-      if (e.cancelable) e.preventDefault();
-      last = lib(dx, t.clientY - t0.top); flip.userMove(last, true);
-    }, { passive: false });
-    function end(e) {
-      if (!t0) return; var was = t0; t0 = null; if (!dragging) return; dragging = false; root_tap_block = Date.now();
-      var t = e.changedTouches[0], dx = t.clientX - was.x, quick = Date.now() - was.at < 400 && Math.abs(dx) > 30;
-      if (quick || Math.abs(dx) > W * .25) {   // a flick or a long pull finishes the turn: carry the fold past the spine
-        var k = 0, from = last ? last.x : x0, to = dir > 0 ? -W * .2 : W * 1.2, y = last ? last.y : was.y - was.top;
-        (function step() { k++; flip.userMove({ x: from + (to - from) * k / 4, y: y }, true); if (k < 4) requestAnimationFrame(step); else flip.userStop({ x: to, y: y }); })();
-      } else flip.userStop(last || { x: x0, y: was.y - was.top });
+      if (e && e.cancelable) e.preventDefault();
+      root_tap_block = Date.now();
+      last = lib(dx, cy - t0.top); flip.userMove(last, true);
     }
-    book.addEventListener('touchend', end, { passive: true }); book.addEventListener('touchcancel', end, { passive: true });
+    function up(cx) {
+      if (!t0) return; var was = t0; t0 = null; if (!dragging) return; dragging = false; root_tap_block = Date.now();
+      var dx = cx - was.x, quick = Date.now() - was.at < 400 && Math.abs(dx) > 30, y = last ? last.y : was.y - was.top;
+      if (quick || Math.abs(dx) > opt.pageW * .25) {   // a flick or a long pull finishes the turn: carry the fold past the spine
+        var k = 0, from = last ? last.x : x0, to = lib(dir * W * 1.1, y).x;
+        (function step() { k++; flip.userMove({ x: from + (to - from) * k / 4, y: y }, true); if (k < 4) requestAnimationFrame(step); else flip.userStop({ x: to, y: y }); })();
+      } else flip.userStop(last || { x: x0, y: y });
+    }
+    book.addEventListener('touchstart', function (e) { if (e.touches.length !== 1) { t0 = null; return; } down(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+    book.addEventListener('touchmove', function (e) { move(e.touches[0].clientX, e.touches[0].clientY, e); }, { passive: false });
+    book.addEventListener('touchend', function (e) { up(e.changedTouches[0].clientX); }, { passive: true });
+    book.addEventListener('touchcancel', function (e) { up(e.changedTouches[0].clientX); }, { passive: true });
+    book.addEventListener('mousedown', function (e) { if (e.button !== 0) return; e.preventDefault(); down(e.clientX, e.clientY); });
+    window.addEventListener('mousemove', function (e) { if (t0) move(e.clientX, e.clientY, e); });
+    window.addEventListener('mouseup', function (e) { up(e.clientX); });
   }
 
   /* ================= scroll view (owner 12-08: plain vertical scroll like a printed flyer, no app chrome) ================= */
@@ -551,14 +562,16 @@
     }
     $('[data-a="dnext"]', stage).onclick = function () { if (flip) flip.flipPrev(); else go(spreadOf(cur).pop() + 1, 'arrow'); track('magazine_nav', { via: 'arrow', dir: 'next' }); };
     $('[data-a="dprev"]', stage).onclick = function () { if (flip) flip.flipNext(); else go(spreadOf(cur)[0] - 1, 'arrow'); track('magazine_nav', { via: 'arrow', dir: 'prev' }); };
-    var api = { kind: 'flip', count: N, go: go, cur: function () { return cur; }, pageOf: function (n) { return n - 1; }, half: function (x) { var r = book.getBoundingClientRect(); return x < r.left + r.width / 2 ? 'next' : 'prev'; },
+    var api = { kind: 'flip', count: N, go: go, cur: function () { return cur; }, pageOf: function (n) { return n - 1; }, half: null, _f: function () { return flip; },
       offerScreen: function (id) { for (var k = 0; k < N; k++) if ((model[k].items || []).some(function (o) { return o.id === id; })) return k; return -1; }, destroy: function () { try { flip && flip.destroy(); } catch (e) {} } };
     loadFlipLib().then(function () {
       if (!window.St || !window.St.PageFlip) throw new Error('no lib');
       flip = new St.PageFlip(book, { width: pw, height: ph, size: 'fixed', showCover: true, usePortrait: false, mobileScrollSupport: false, maxShadowOpacity: .3,
-        startPage: N - 1, clickEventForward: true, disableFlipByClick: true, flippingTime: RM ? 1 : 700, useMouseEvents: true, showPageCorners: !RM });
+        startPage: N - 1, clickEventForward: true, disableFlipByClick: true, flippingTime: RM ? 1 : 700, useMouseEvents: false, showPageCorners: false });
       flip.loadFromHTML($$('.ntm-flippage', book));
       flip.on('flip', function (e) { cur = N - 1 - e.data; sync('flip'); });
+      // RTL spreads (pages reversed): forward = the library's back turn, i.e. lift the left page to the right
+      dragTurn(book, flip, { mirror: false, W: pw * 2, pageW: pw, canGo: function (d) { return d > 0 ? flip.getCurrentPageIndex() > 0 : flip.getCurrentPageIndex() < N - 1; } });
       bindPages(stage); book.classList.add('ntm-ready'); sync('open');
     }).catch(function () { book.classList.add('ntm-ready'); fallback(); });
     return api;
@@ -597,6 +610,9 @@
   function bindPages(root) {
     if (root._ntmBound) return; root._ntmBound = 1;
     root.addEventListener('pointerdown', function (e) { root._pd = [e.clientX, e.clientY]; }, true);
+    root.addEventListener('click', function (e) {
+      var pd = root._pd; if ((pd && Math.abs(e.clientX - pd[0]) + Math.abs(e.clientY - pd[1]) > 12) || Date.now() - root_tap_block < 350) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
     root.addEventListener('click', function (e) {
       if (view && view.half && !e.target.closest('a, button')) {
         var pd = root._pd || [e.clientX, e.clientY];

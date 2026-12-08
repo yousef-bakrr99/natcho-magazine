@@ -976,3 +976,9 @@ html.ntm-bookmode .ntm-stage { display: flex; align-items: center; justify-conte
 .ntm-book-rtl { touch-action: pan-y; }
 .ntm-book-rtl .ntm-flippage > .ntm-bookpg { transform: scaleX(-1); }
 .ntm-book-rtl, .ntm-book-rtl * { -webkit-user-select: none; user-select: none; }
+
+/* ===== d13: pages turn by dragging only; grab cursor on the book, pointer on products ===== */
+.ntm-book { cursor: grab; }
+.ntm-book:active { cursor: grabbing; }
+.ntm-book a[data-offer] { cursor: pointer; }
+.ntm-book img { -webkit-user-drag: none; user-drag: none; }
