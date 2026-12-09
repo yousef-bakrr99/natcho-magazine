@@ -356,7 +356,7 @@
       destroy: function () { try { flip && flip.destroy(); } catch (e) {} } };
     loadFlipLib().then(function () {
       if (!window.St || !window.St.PageFlip) throw new Error('no lib');
-      flip = new St.PageFlip(book, { width: W, height: H, size: 'fixed', usePortrait: true, showCover: true, startPage: 0, drawShadow: true, maxShadowOpacity: .3,
+      flip = new St.PageFlip(book, { width: W, height: H, size: 'fixed', usePortrait: true, showCover: true, startPage: cur, drawShadow: true, maxShadowOpacity: .3,
         flippingTime: RM ? 1 : 700, mobileScrollSupport: true, clickEventForward: true, disableFlipByClick: false, useMouseEvents: false, showPageCorners: false });
       flip.loadFromHTML($$('.ntm-flippage', book));
       flip.on('flip', function (e) { cur = e.data; sync('flip'); });
