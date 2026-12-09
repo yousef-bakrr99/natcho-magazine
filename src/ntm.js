@@ -222,7 +222,18 @@
   }
   function noteHTML() {   // phones: the editor's note gets its own page
     return '<div class="ntm-spg ntm-ed ntm-toc-pg ntm-note-pg">' + rh(null) + '<span class="ntm-kl2">كلمة العدد</span><p class="ntm-pull">' + esc(ISS.theme) + '</p>' + factsHTML() +
-      '<div class="ntm-note-ed"><p>' + esc(ISS.note) + '</p><span class="ntm-sign">— ' + esc(ISS.sign) + '</span></div>' + HOWTO + mfolio() + '</div>';
+      '<div class="ntm-note-ed"><p>' + esc(noteText()) + '</p><span class="ntm-sign">— ' + esc(ISS.sign) + '</span></div>' + HOWTO + mfolio() + '</div>';
+  }
+  // Desktop spreads (owner 12-09, «الأول الكفر بس… ولما أقلب صفحتين… وآخر صفحة برضو»): the book needs an even page
+  // count so the front and back covers each stand alone. When it is odd, this page goes in before the back cover.
+  function noteText() { return String(ISS.note || '').replace(/\s*[^.!؟]*اضغط[^.!؟]*[.!؟]?/g, '').trim(); }   // no «اضغط» (owner 12-08)
+  function deskNoteHTML(n) {
+    var list = SECS.map(function (s) {
+      return '<li class="ntm-m-' + (s.mood || 'skin') + '"><span class="ntm-dn-no"><bdi>' + secNo(s) + '</bdi></span><span class="ntm-dn-t"><b>' + esc(s.head || s.title) + '</b><small>' + esc(s.title) + ' · <bdi>' + nOffers(secOffers(s.id).length) + '</bdi></small></span><span class="ntm-dn-p">ص <bdi>' + pageNo(s) + '</bdi></span></li>';
+    }).join('');
+    return '<div class="ntm-pg ntm-ed ntm-toc-pg ntm-dnote">' + rh(null) + '<span class="ntm-kl2">كلمة العدد</span><h2 class="ntm-hl">' + esc(ISS.theme) + '</h2>' +
+      '<div class="ntm-note-ed"><p>' + esc(noteText()) + '</p><span class="ntm-sign">— ' + esc(ISS.sign) + '</span></div>' + factsHTML() +
+      '<h3 class="ntm-dn-h">في هذا العدد</h3><ol class="ntm-dn-l">' + list + '</ol>' + folio(n) + '</div>';
   }
   function picksHTML(desk, n) {
     var ps = picks();
@@ -518,6 +529,7 @@
     if (pg.type === 'contents') return tocHTML(true);
     if (pg.type === 'picks') return picksHTML(true, pg.n);
     if (pg.type === 'back') return backHTML(true);
+    if (pg.type === 'note') return deskNoteHTML(pg.n);
     var s = pg.sec, n = pg.n, items = pg.items, cls = 'ntm-pg ntm-ed ntm-m-' + (s.mood || 'skin') + (n % 2 ? ' ntm-odd' : ' ntm-even') + (SECS.indexOf(s) % 2 ? ' ntm-op-big' : '');
     var grid = function (list, cols, w, extra) { return list.map(function (o, i) { return itemHTML(o, w, extra, place(i, list.length, cols)); }).join(''); };
     if (pg.tpl === 'opener') return '<div class="' + cls + ' ntm-pg-op">' + rh(s) + opHead(s) + '<div class="ntm-op-hero">' + heroHTML(items[0], s, 640) + '</div>' +
@@ -527,7 +539,9 @@
   }
   function buildFlip() {
     MOBNO = null;
-    var stage = $('#ntm-stage'), H = stageHeight(), model = pagesModel(), N = model.length;
+    var stage = $('#ntm-stage'), H = stageHeight(), model = pagesModel().slice(), N;
+    if (model.length % 2) { var bk = model.pop(); model.push({ n: model.length + 1, type: 'note', label: 'كلمة العدد' }); model.push(Object.assign({}, bk, { n: model.length + 1 })); }
+    N = model.length;
     var avail = Math.min(stage.clientWidth || window.innerWidth, 1500) - 2 * 52 - 60;
     var ph = Math.min(H - 40, 1000), pw = Math.round(ph / 1.25);
     if (pw * 2 > avail) { pw = Math.floor(avail / 2); ph = Math.round(pw * 1.25); }
@@ -569,7 +583,13 @@
       flip = new St.PageFlip(book, { width: pw, height: ph, size: 'fixed', showCover: true, usePortrait: false, mobileScrollSupport: false, maxShadowOpacity: .3,
         startPage: N - 1, clickEventForward: true, disableFlipByClick: true, flippingTime: RM ? 1 : 700, useMouseEvents: false, showPageCorners: false });
       flip.loadFromHTML($$('.ntm-flippage', book));
-      flip.on('flip', function (e) { cur = N - 1 - e.data; sync('flip'); });
+      // a closed book sits in the middle: the lone front cover (last index, drawn on the left half) and the lone back
+      // cover (index 0, drawn on the right half) slide to the centre; any turn slides the book back to full width.
+      var desk = $('.ntm-desk', stage);
+      function center() { var st = flip.getState(), i = flip.getCurrentPageIndex(); var sh = st !== 'read' ? 0 : i >= N - 1 ? pw / 2 : i === 0 ? -pw / 2 : 0; desk.style.transform = sh ? 'translateX(' + sh + 'px)' : ''; }
+      flip.on('changeState', center);
+      flip.on('flip', function (e) { cur = N - 1 - e.data; sync('flip'); center(); });
+      desk.classList.add('ntm-desk-c'); center();
       // RTL spreads (pages reversed): forward = the library's back turn, i.e. lift the left page to the right
       dragTurn(book, flip, { mirror: false, W: pw * 2, pageW: pw, canGo: function (d) { return d > 0 ? flip.getCurrentPageIndex() > 0 : flip.getCurrentPageIndex() < N - 1; } });
       bindPages(stage); book.classList.add('ntm-ready'); sync('open');

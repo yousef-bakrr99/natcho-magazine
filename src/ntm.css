@@ -984,3 +984,25 @@ html.ntm-bookmode .ntm-stage { display: flex; align-items: center; justify-conte
 .ntm-book:active { cursor: grabbing; }
 .ntm-book a[data-offer] { cursor: pointer; }
 .ntm-book img { -webkit-user-drag: none; user-drag: none; }
+
+/* ===== d14: desktop «كلمة العدد» page, so the spreads open on a lone cover and close on a lone back cover ===== */
+.ntm-pg.ntm-dnote { display: flex; flex-direction: column; }
+.ntm-pg.ntm-dnote .ntm-kl2 { margin-top: 1.8em; }
+.ntm-pg.ntm-dnote .ntm-hl { font-size: 6.2em; margin: .1em 0 .35em; }
+.ntm-pg.ntm-dnote .ntm-note-ed { padding: 2.4em 3em; border-radius: 0 0 2em 2em; gap: .9em; }
+.ntm-pg.ntm-dnote .ntm-note-ed p { font-size: 2.6em; line-height: 1.6; }
+.ntm-pg.ntm-dnote .ntm-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.4em; margin: 2.2em 0 0; font-size: 1em; }
+.ntm-pg.ntm-dnote .ntm-facts li { flex-direction: column; align-items: center; gap: .2em; padding: 1.2em 1em; border-radius: 1.6em; background: var(--ntm-bg2); }
+.ntm-pg.ntm-dnote .ntm-facts b { font-size: 5.2em; line-height: 1; color: var(--ntm-g900, #0f4a2a); font-weight: 900; }
+.ntm-pg.ntm-dnote .ntm-facts span { font-size: 2.6em; color: #3d4a42; font-weight: 700; }
+.ntm-dn-h { font-size: 3em; margin: 1em 0 .3em; color: var(--ntm-g700); font-weight: 800; }
+.ntm-dn-l { list-style: none; margin: 0; padding: 0; display: grid; gap: .2em; }
+.ntm-dn-l li { display: flex; align-items: center; gap: 2em; padding: .85em 0; border-top: .2em solid rgba(20, 60, 30, .12); }
+.ntm-dn-no { font-size: 3.8em; font-weight: 900; color: var(--ntm-g700); min-width: 1.4em; line-height: 1; }
+.ntm-dn-t { flex: 1; display: flex; flex-direction: column; gap: .3em; }
+.ntm-dn-t b { font-size: 2.9em; color: #16241b; }
+.ntm-dn-t small { font-size: 2.4em; color: #56635b; }
+.ntm-dn-p { font-size: 2.7em; font-weight: 800; color: #3d4a42; }
+.ntm-pg.ntm-dnote .ntm-fo { margin-top: auto; }
+.ntm-desk.ntm-desk-c { transition: transform .55s cubic-bezier(.3, .7, .3, 1); }
+@media (prefers-reduced-motion: reduce) { .ntm-desk.ntm-desk-c { transition: none; } }
